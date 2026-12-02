@@ -2,7 +2,7 @@
 
 ## Status
 
-**Live** at https://powder-tracker.misty-cell-863d.workers.dev, version `2d7e4e87` (manual `npx wrangler deploy`
+**Live** at https://powder-tracker.misty-cell-863d.workers.dev, version `7747f281` (manual `npx wrangler deploy`
 after `npm run ci`, which the owner OK'd while auto-deploy is broken). Remote D1 has migrations 0003 (webcam
 links) and 0004 (`ski_days.strava_id`). Both crons are deployed: `*/5` (forecast ingest) and `2-59/5` (roads).
 `npm run ci`: 0 type errors, lint clean, 76 tests, build OK.
@@ -51,7 +51,12 @@ Strava**; manual deploys are fine.
    season start, nearest resort within 12 km, fills a GPX-logged day instead of duplicating; Sync now /
    Disconnect; evening sync (17–21 h) from housekeep. **Not exercised against real Strava**: needs the owner's
    API app (README → Strava sync). Tested locally: unconfigured state, redirect to Strava, bad state refused.
-6. Small fixes: `/favicon.ico`, FAQ links to Organize/Alerts are plain text for viewers, "updated X ago" wording,
+6. **Offline mode was broken** (found in production logs): the service worker mapped Kit 3's `{ path }` manifest
+   entries with `String()`, requested `/[object Object]` for every file and precached nothing. Fixed; locally the
+   shell cache now holds 98 files.
+7. Verified in production after deploy: all four COtrip feeds stored (`roads/0..3 ok=true`, no CPU errors),
+   forecast stages still running.
+8. Small fixes: `/favicon.ico`, FAQ links to Organize/Alerts are plain text for viewers, "updated X ago" wording,
    README Deploy (secret bulk, push-to-deploy) and feature list, FAQ sections "Live road conditions" and
    "What's Ski day?".
 
