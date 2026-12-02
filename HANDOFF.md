@@ -81,9 +81,10 @@ Not exercised yet: adding a custom resort through `/manage` search (the
   just for cron, so it was dropped. The URL will be `powder-tracker.<account-subdomain>.workers.dev`. The
   account's workers.dev subdomain looks like `misty-cell-863d`, judging by another project. The owner can
   rename it once under Workers → Subdomain, but that changes the URL of every Worker on the account.
-- **Private site:** put **Cloudflare Access** in front, allowing only the owner's email (one-time PIN
-  login, session up to 1 month), **and** keep the passcode as a second lock. Friends can be added to the
-  Access policy later.
+- **Private site: passcode only (owner's decision, 2026-12-02).** Cloudflare Access was tried, but the
+  dashboard setup didn't take effect: strangers still reached the app's login page. The owner was fine
+  with that: the address can be found, but the passcode (16 characters, 1.5 s per wrong guess) can't be
+  guessed. Access stays an option if they ever want a second lock.
 - **The passcode stays out of the repo.** The owner hasn't chosen one yet. Never write it to a file, a
   commit, a command-line argument or chat. `npx wrangler secret put APP_PASSCODE` prompts for it with
   hidden input, so the owner types it there and nowhere else. For local tests use throwaway values in
@@ -104,8 +105,9 @@ extension, so their editor warnings should mostly be gone; `.svelte` and CSS cov
 - Added a `prepare` script (`svelte-kit sync`): `npm install` had removed Kit's generated `$app/tsconfig`
   link, which broke vitest until the next sync.
 - Exercised at 390×844 on the built app: Forecast, resort, Organize (arrow-key reorder + Saved pill),
-  Alerts (Random topic), and pin/unpin from the Forecast tab. No console errors. **Not deployed yet**:
-  the live site still runs the pre-lint code; `npm run deploy` when ready.
+  Alerts (Random topic), and pin/unpin from the Forecast tab. No console errors. **Deployed** 2026-12-02 02:40 UTC
+  (version `a30cbdd8`). A cron write followed within a minute: forecasts, ensembles and SNOTEL all
+  filling.
 - `npm audit`: 5 high findings, all `ws` inside wrangler/miniflare (local dev only, not in the deployed
   Worker). They were there before this work; wait for a wrangler release that fixes them, and don't
   run `audit fix --force`.
@@ -123,10 +125,7 @@ Done:
   Open-Meteo still times out from the dev machine; that's a local network issue only.
 
 Still to do:
-1. **The owner turns on Cloudflare Access**, with Claude walking them through it: Workers & Pages →
-   powder-tracker → Settings → Domains & Routes → workers.dev → Enable Cloudflare Access. Edit the policy to
-   allow only their email; session 1 month. Check from a private window that a stranger gets the Cloudflare
-   sign-in. Then curl the URL: the response should be Access's 302 or 403, not the app.
+1. ~~Cloudflare Access~~: dropped; see Decisions. Passcode only.
 2. After an hour, check that ensembles and SNOTEL have filled in (`ensemble_runs`, `obs_daily`), and run
    `npx wrangler tail` to look for `exceeded CPU`.
 3. Owner: sign in on the phone, Add to Home Screen, then set the arrival time, pins, groups and the ntfy topic
