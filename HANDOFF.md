@@ -2,10 +2,31 @@
 
 ## Status
 
-**Live** at https://powder-tracker.misty-cell-863d.workers.dev, version `7197c0b5` (friend accounts, deployed by
-hand at 22:21 UTC). Session 5's changes below are **not deployed** yet. Remote D1 has every migration through
-**0007** (`friends`). Both crons are deployed: `*/5` (forecast ingest) and `2-59/5` (roads).
+**Live** at https://powder-tracker.misty-cell-863d.workers.dev, version `345d0dfe` (commit `ef1b5b2`, all of
+session 5), deployed by hand at 23:34 UTC after `npm run ci`, at the owner's request. Pushed to `origin/main`;
+the working tree is clean. Remote D1 has every migration through **0007** (`friends`); session 5 added none.
+Both crons are deployed: `*/5` (forecast ingest) and `2-59/5` (roads).
 `npm run ci`: 0 type errors, lint clean, 105 tests, build OK.
+
+Verified after the deploy: strangers get redirected to `/login` (`/api/refresh` → 401), and both crons wrote
+to D1 after 23:34 (forecast at 23:40; COtrip chain law and road reports at 23:37 and 23:42).
+The local dev D1 (`.wrangler`) now also has migrations 0005–0007; `/help` and Organize were checked at
+390×844 on a local build run with an empty passcode (`--var APP_PASSCODE:`).
+
+## Next session
+
+1. **Owner:** connect the Cloudflare GitHub app to this repo (steps just below) so a push deploys again; set up
+   the Strava API app (README → Strava sync) so the new paging gets a real run; check the Roads banner and
+   leave times on a snowy weekend morning.
+2. **Ask the owner** whether the drive home should switch away from a closed road the way the drive up does
+   (`planHome` in `drive.ts` always takes the quickest route and ignores `closed`).
+3. `npx wrangler tail` for a few slots now and then: no `exceeded CPU`, and a road push fires once on a real
+   closure (`alerts_sent` rows starting `road:`).
+4. Later ideas (unchanged): tune `drive.ts` delays from `road_log` after a few storm weekends; ski logs for
+   friends so their limited passes count down; check the snow-ratio suggestions once ~4 storms are logged.
+5. Optional lint: with every SonarJS rule on, the leftovers are style rules outside the Sonar way profile
+   (complexity a little over 10 in `days/+page.server.ts` load (20), `resort/[id]` load (18), `manage` update
+   (14)). Splitting those would be the next tidy-up if the owner wants one.
 
 ## Session 5 (2026-12-02): code review, bug fixes, docs
 
@@ -146,7 +167,7 @@ Strava**; manual deploys are fine.
 - Common asks for these apps: wind holds, powder quality, road/I-70 conditions, crowds, base depth, lift status,
   widgets, cheaper than OpenSnow. Reddit threads didn't come up in search.
 
-## Next session
+## Next session (written end of session 4; superseded above)
 
 1. Owner: fix the GitHub ↔ Cloudflare link (above), set up Strava (README), and check the Roads banner on a
    snowy weekend morning. Ask how the live delays and Ski day felt.
@@ -192,7 +213,7 @@ site (it was tested locally only).
 - ESLint + SonarJS added: 76 problems → 0 (see "Lint / SonarQube cleanup").
 - `npm run ci` added for Cloudflare's build command; CLAUDE.md documents push-to-deploy.
 
-## Next session
+## Next session (written end of session 3; superseded)
 
 1. **Confirm auto-deploy.** `gh api repos/wpknox/powder-tracker/commits/$(git rev-parse HEAD)/check-runs` and
    `npx wrangler deployments list`. If nothing is building, the owner checks:
