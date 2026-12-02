@@ -34,7 +34,9 @@ export async function load() {
 					{
 						summary: s ? { chairs: s.chairs, weekendChairs: s.weekendChairs ?? null, next72: s.next72, next48: s.next48, snowingNow: s.snowingNow } : null,
 						weekendSnow: s ? windowSnow(s.days, weekend) : null,
-						obs: o ? { new24: o.new24 } : null
+						obs: o ? { new24: o.new24, new72: o.new72 } : null,
+						// Dump board: forecast snow over the next 7 days.
+						next7: s ? Math.round(s.days.slice(0, 7).reduce((a, d) => a + d.snow, 0) * 10) / 10 : null
 					}
 				];
 			})

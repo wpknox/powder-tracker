@@ -14,6 +14,7 @@
 	import { fmtClock, parseClock, planDrive } from '#lib/core/drive.ts';
 	import { conditionText, kindLabel } from '#lib/core/roads.ts';
 	import { skiDay } from '#lib/core/skiday.ts';
+	import { snowLine, windLevel, WIND_TEXT } from '#lib/core/mountain.ts';
 	import { addDays, dayType, fmtDrive, monthDay, relDay, shortDate } from '#lib/core/time.ts';
 	import { ago } from '#lib/format.ts';
 
@@ -239,11 +240,16 @@
 						<div class="stat">
 							<span class="lab">Gusts</span>
 							<span class="val mono">{selDay.gustMph ?? '–'} mph</span>
+							{#if windLevel(selDay.gustMph) && windLevel(selDay.gustMph) !== 'calm'}
+								<span class="sub" class:warn={windLevel(selDay.gustMph) === 'holds'}>{WIND_TEXT[windLevel(selDay.gustMph)!]}</span>
+							{/if}
 						</div>
 						<div class="stat">
 							<span class="lab">Snow level</span>
 							<span class="val mono">{selDay.fzlFt ? `${selDay.fzlFt.toLocaleString()} ft` : '–'}</span>
-							{#if selDay.rainRisk}<span class="sub warn">Rain risk at the base</span>{/if}
+							{#if snowLine(selDay, r.base_ft, r.summit_ft)}
+								<span class="sub" class:warn={selDay.rainRisk}>{snowLine(selDay, r.base_ft, r.summit_ft)}</span>
+							{:else if selDay.rainRisk}<span class="sub warn">Rain risk at the base</span>{/if}
 						</div>
 						<div class="stat">
 							<span class="lab">Model</span>

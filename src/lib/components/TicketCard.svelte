@@ -6,6 +6,7 @@
 	import { dayName, fmtDrive } from '#lib/core/time.ts';
 	import { fmtClock } from '#lib/core/drive.ts';
 	import { fmtIn } from '#lib/core/snow.ts';
+	import { windTag } from '#lib/core/mountain.ts';
 	import Chairlift from './Chairlift.svelte';
 	import SnowStake from './SnowStake.svelte';
 	import Flakes from './Flakes.svelte';
@@ -53,7 +54,8 @@
 			// With a pick day: when to leave for it, and the predicted drive. Otherwise region + normal drive.
 			best ? `Leave ${fmtClock(best.drive.leave, true)} ${dayName(best.date).slice(0, 3)}` : resort.region,
 			best ? fmtDrive(best.drive.minutes) + via(best) : fmtDrive(resort.drive_min),
-			obs?.new24 && obs.new24 >= 1 ? `+${Math.round(obs.new24)}″ 24 h` : null
+			obs?.new24 && obs.new24 >= 1 ? `+${Math.round(obs.new24)}″ 24 h` : null,
+			best ? windTag(best.gustMph) : null
 		]
 			.filter(Boolean)
 			.join(' · ')

@@ -6,6 +6,7 @@
 	import PickCard from '#lib/components/PickCard.svelte';
 	import RefreshButton from '#lib/components/RefreshButton.svelte';
 	import RoadBanner from '#lib/components/RoadBanner.svelte';
+	import DumpBoard from '#lib/components/DumpBoard.svelte';
 	import { makePick, rankValue, type PickWindow } from '#lib/core/recommend.ts';
 	import { parseLocal, shortDate } from '#lib/core/time.ts';
 	import { ago } from '#lib/format.ts';
@@ -186,6 +187,15 @@
 			</div>
 		{/each}
 	</main>
+
+	<DumpBoard
+		rows={visible.map((r) => ({
+			id: r.id,
+			name: r.name,
+			last3: data.cards[r.id]?.obs?.new72 ?? null,
+			next7: data.cards[r.id]?.next7 ?? null
+		}))}
+	/>
 
 	<div class="legend">
 		<span><i style:background="var(--go)"></i>Go</span>

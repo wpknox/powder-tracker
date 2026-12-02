@@ -29,6 +29,8 @@ export interface DayScore {
 	dayType: DayType;
 	/** When to leave to arrive by the owner's time, with predicted traffic. */
 	drive: DrivePlan;
+	/** Strongest gust in ski hours, for the wind-hold tag. */
+	gustMph: number | null;
 	/** Scoring v2: powder + recent snow + base − crowds − drive, ranked across resorts. */
 	ski?: SkiDay;
 }
@@ -121,7 +123,8 @@ export function scoreDay(
 		parts,
 		crowdPct,
 		dayType: dt,
-		drive
+		drive,
+		gustMph: day.gustMph
 	};
 }
 

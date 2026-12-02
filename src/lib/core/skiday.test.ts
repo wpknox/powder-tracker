@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { carryover, medianDepth, skiScore, type ResortConditions } from './skiday';
 import { bestPerResort, makePick } from './recommend';
 import { addDays } from './time';
+import { snowLine, windLevel, windTag } from './mountain';
 import type { DaySummary, Summary } from './types';
 
 const day = (date: string, overnight: number, dayIn = 0): DaySummary => ({
@@ -122,5 +123,21 @@ describe('Ski day in weekend mode', () => {
 		});
 		// Deep base at Vail doesn't change the powder ranking: same snow, shorter drive wins.
 		expect(makePick(best, [vail, loveland], WED, 'soon')?.best.resortId).toBe('loveland');
+	});
+});
+
+describe('mountain reads', () => {
+	it('rates wind for lift holds', () => {
+		expect(windLevel(null)).toBeNull();
+		expect(windLevel(20)).toBe('calm');
+		expect(windLevel(42)).toBe('windy');
+		expect(windTag(60)).toMatch(/holds/);
+		expect(windTag(30)).toBeNull();
+	});
+	it('places the snow line on the mountain', () => {
+		expect(snowLine({ fzlFt: 9000, snow: 4 }, 9600, 12500)).toBe('Snow to the base');
+		expect(snowLine({ fzlFt: 10_540, snow: 4 }, 9600, 12500)).toBe('Rain or mix below 10,500 ft');
+		expect(snowLine({ fzlFt: 13_000, snow: 2 }, 9600, 12500)).toMatch(/summit/);
+		expect(snowLine({ fzlFt: 9000, snow: 0 }, 9600, 12500)).toBeNull();
 	});
 });
