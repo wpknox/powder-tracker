@@ -11,7 +11,9 @@ import { version } from '$app/env';
 
 const SHELL = `shell-${version}`;
 const PAGES = 'pages-v1';
-const PRECACHE = [...immutable, ...assets].map(String);
+// Kit 3's manifest lists `{ path }` objects relative to the base (no leading slash); the app is served
+// from the root. (`map(String)` here once made every entry "/[object Object]": nothing was precached.)
+const PRECACHE = [...immutable, ...assets].map((f) => `/${f.path}`);
 
 self.addEventListener('install', (event) => {
 	event.waitUntil(
