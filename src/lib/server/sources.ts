@@ -5,7 +5,8 @@ import { ensembleWindows } from '#lib/core/snow.ts';
 import { addHours, nowLocalHour, parseLocal } from '#lib/core/time.ts';
 import type { ObsPoint } from '#lib/core/obs.ts';
 import { snotelTime } from '#lib/core/obs.ts';
-import { daytimeSky } from '#lib/core/mountain.ts';
+import { daytimeSky, passGustByDate } from '#lib/core/mountain.ts';
+import type { PassGust } from '#lib/core/drive.ts';
 import { COTRIP_API, parseRoadFeed, type RoadFeed, type RoadSnapshot } from '#lib/core/roads.ts';
 
 const UA = 'powder-tracker (personal snow forecast app)';
@@ -235,6 +236,23 @@ export interface GeoResult {
 	lon: number;
 	elevationFt: number | null;
 	tz: string;
+}
+
+/** Kenosha Pass summit on US 285: the 285 route's open, windy stretch. */
+const KENOSHA = { lat: 39.4136, lon: -105.7578 };
+
+/** Peak gusts on Kenosha Pass per date (morning and afternoon), next 7 days. */
+export async function fetchPassWind(): Promise<{ fetchedAt: string; byDate: Record<string, PassGust> }> {
+	const params = new URLSearchParams({
+		latitude: String(KENOSHA.lat),
+		longitude: String(KENOSHA.lon),
+		hourly: 'wind_gusts_10m',
+		wind_speed_unit: 'mph',
+		timezone: 'America/Denver',
+		forecast_days: '7'
+	});
+	const r = await getJson<{ hourly: { time: string[]; wind_gusts_10m: (number | null)[] } }>(`https://api.open-meteo.com/v1/forecast?${params}`);
+	return { fetchedAt: new Date().toISOString(), byDate: passGustByDate(r.hourly.time, r.hourly.wind_gusts_10m) };
 }
 
 export async function geocode(q: string): Promise<GeoResult[]> {

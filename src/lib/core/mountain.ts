@@ -74,3 +74,18 @@ export function bluebirdDates(days: Pick<DaySummary, 'date' | 'overnight' | 'day
 	if (!sky) return [];
 	return days.filter((d) => isBluebird(sky[d.date], freshFor(days, d.date))).map((d) => d.date);
 }
+
+/** Open-Meteo hourly gusts (local time) → peak per date, 5–10 am and 1–7 pm. */
+export function passGustByDate(times: string[], gusts: (number | null)[]): Record<string, { am: number | null; pm: number | null }> {
+	const out: Record<string, { am: number | null; pm: number | null }> = {};
+	times.forEach((t, i) => {
+		const g = gusts[i];
+		if (typeof g !== 'number') return;
+		const date = t.slice(0, 10);
+		const h = Number(t.slice(11, 13));
+		const slot = out[date] ?? (out[date] = { am: null, pm: null });
+		if (h >= 5 && h <= 10) slot.am = Math.max(slot.am ?? 0, g);
+		if (h >= 13 && h <= 19) slot.pm = Math.max(slot.pm ?? 0, g);
+	});
+	return out;
+}

@@ -42,6 +42,12 @@ when a pull adds a migration.
     chain/traction law and incidents (first_seen/last_seen per COtrip id); housekeep prunes after 400 days.
     `/roads` shows "This season so far" (count, hours, weekend starts per road and kind, `roadHistory()`).
     Next: compare these against `LIVE_DELAY` / `PEAK_HOME` once a few storm weekends are logged.
+16. **Holiday blackouts** (owner unsure of their Epic tier): `maybeBlackout()` in `passes.ts` flags Thanksgiving
+    Fri–Sat, Dec 26–Jan 3, MLK and Presidents' Sat–Mon at limited-pass resorts as a 🎫 "check your pass" note
+    on the pick. No penalty.
+17. **Kenosha Pass wind**: Open-Meteo hourly gusts at 39.4136, −105.7578 in roads slot 2 (every 20 min) →
+    `_wind:kenosha` {am: 5–10 am peak, pm: 1–7 pm peak}; `windDelay()` 45→5, 55→10, 65+→20 min on routes with
+    the `kenosha` choke (up uses am, home uses pm); 💨 note under When to leave, in the drive tip and home tip.
 13. `.grid2` in `app.css` used `1fr 1fr`, so inputs overflowed the resort editor on a phone; now `minmax(0, 1fr)`.
 
 ## Session 4 (2026-12-02): what was built
@@ -104,7 +110,7 @@ Strava**; manual deploys are fine.
    snowy weekend morning. Ask how the live delays and Ski day felt.
 2. `npx wrangler tail`: confirm `roads/0..3` and the forecast stages stay under the CPU limit, and that a road
    alert fires once on a real closure (check `alerts_sent` for `road:%`).
-3. Ideas not built: Kenosha wind, tuning `drive.ts` delays from `road_log` once it has a season's data,
+3. Ideas not built: tuning `drive.ts` delays from `road_log` once it has a season's data,
    Epic/Ikon blackout dates (holiday weekends on limited passes), friend accounts. Watch whether the
    ratio suggestions look sane once real storms are logged (needs ~4 storms with SNOTEL new snow).
 

@@ -14,7 +14,7 @@
 // feeds per run (ROAD_ROTATION), so chain law and incidents refresh every 10 minutes, closures
 // and winter road conditions every 20. Road alerts go out from the same stage.
 import { db, getKV, getResorts, getRoadSnaps, getSettings, getStates, latestEnsemble, latestForecast, logRoadEvents, setKV } from './db';
-import { fetchEnsembles, fetchForecasts, fetchNws, fetchRoadFeed, fetchSnotel, nwsGridUrl, sendNtfy } from './sources';
+import { fetchEnsembles, fetchForecasts, fetchNws, fetchPassWind, fetchRoadFeed, fetchSnotel, nwsGridUrl, sendNtfy } from './sources';
 import { liveEvents, roadAlerts, type RoadFeed } from '#lib/core/roads.ts';
 import { routesFor } from '#lib/core/drive.ts';
 import { getStrava, syncStrava } from './strava';
@@ -288,6 +288,8 @@ async function stageRoads({ all, batch, origin }: StageCtx): Promise<StageOutput
 		await setKV(`_roads:${f}`, snap);
 		await logRoadEvents(snap);
 	}
+	// Slot 2 repeats chain law and incidents; it also refreshes the Kenosha Pass wind (every 20 min).
+	if (batch % ROAD_ROTATION.length === 2) await setKV('_wind:kenosha', await fetchPassWind());
 	// Closures and chain law are what alerts care about; check after those feeds refresh.
 	const sent = feeds.includes('winterDriving') ? 0 : await sendRoadAlerts(all, origin);
 	return { resorts: [], sent };

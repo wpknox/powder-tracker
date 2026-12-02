@@ -173,7 +173,29 @@ export interface Conditions {
 	overnightIn: number;
 	/** Live COtrip events. Pass them only for today: they say nothing about another day. */
 	live?: RoadEvent[];
+	/** Peak gusts on Kenosha Pass that day, mph: 5–10 am (the drive up) and 1–7 pm (home). */
+	passGust?: PassGust;
 }
+
+export interface PassGust {
+	am: number | null;
+	pm: number | null;
+}
+
+/** Gusts this strong on Kenosha (open, high, drifting) start to cost time. */
+export const WIND_NOTE_MPH = 45;
+
+/** Minutes lost to wind on Kenosha: blowing snow and slow trucks from 45 mph, worse from 65. */
+export function windDelay(gust: number | null | undefined): number {
+	if (!gust || gust < WIND_NOTE_MPH) return 0;
+	if (gust < 55) return 5;
+	if (gust < 65) return 10;
+	return 20;
+}
+
+const usesKenosha = (route: RouteSpec) => route.chokes.some((k) => k.id === 'kenosha');
+/** The gust worth mentioning on this route, or null. */
+const notableGust = (route: RouteSpec, g: number | null | undefined) => (usesKenosha(route) && g && g >= WIND_NOTE_MPH ? Math.round(g) : null);
 
 function trafficScale(c: Conditions): number {
 	const month = Number(c.date.slice(5, 7)) - 1;
@@ -187,7 +209,7 @@ export function driveMinutes(base: number, route: RouteSpec, depart: number, c: 
 	const scale = trafficScale(c);
 	const road = roadSnowDelay(c.overnightIn);
 	const live = liveMin ?? (c.live?.length ? liveDelay(route.roads, c.live).minutes : 0);
-	let total = free + live;
+	let total = free + live + (usesKenosha(route) ? windDelay(c.passGust?.am) : 0);
 	for (const k of route.chokes) {
 		const reach = depart + k.at * free;
 		const peak = PEAK[k.id];
@@ -206,6 +228,8 @@ export interface DrivePlan {
 	normal: number;
 	/** Leaving up to an hour earlier that saves 15+ min in the car. */
 	early: { leave: number; minutes: number } | null;
+	/** Kenosha gust (mph) when it's 45+ and this route crosses it. */
+	gust?: number | null;
 	/** The other route, when there is one. */
 	alt: { route: string; leave: number; minutes: number } | null;
 	/** Live road issues on the picked route (today only): delay added, closed, and what. */
@@ -240,7 +264,15 @@ function planRoute(base: number, route: RouteSpec, arriveBy: number, c: Conditio
 			break;
 		}
 	}
-	return { route: route.name, leave, minutes, normal: free, early, live: live && live.issues.length ? live : null };
+	return {
+		route: route.name,
+		leave,
+		minutes,
+		normal: free,
+		early,
+		live: live && live.issues.length ? live : null,
+		gust: notableGust(route, c.passGust?.am)
+	};
 }
 
 /** "6:55 am" for minutes after midnight; `short` drops "am" (morning is implied on a card). */
@@ -308,7 +340,7 @@ function homeScale(c: Conditions): number {
 export function homeMinutes(base: number, route: RouteSpec, depart: number, c: Conditions, liveMin = 0): number {
 	const free = base + route.extra;
 	const scale = homeScale(c);
-	let total = free + liveMin;
+	let total = free + liveMin + (usesKenosha(route) ? windDelay(c.passGust?.pm) : 0);
 	for (const k of route.chokes) {
 		const peak = PEAK_HOME[k.id];
 		// Choke points come in reverse order on the way home.
@@ -326,6 +358,8 @@ export interface HomePlan {
 	/** Waiting it out (après) or leaving earlier that saves 20+ min, within 1:30–7:30 pm. */
 	better: { leave: number; minutes: number } | null;
 	live: { minutes: number; closed: boolean } | null;
+	/** Kenosha gust (mph) on the way home when it's 45+ and this route crosses it. */
+	gust?: number | null;
 }
 
 /** The drive home when leaving the resort at `leaveAt` ("15:30"). Takes the quicker route. */
@@ -348,7 +382,8 @@ export function planHome(resort: RouteRef, baseMin: number, c: Conditions, leave
 			minutes,
 			arrive: depart + minutes,
 			better,
-			live: live?.issues.length ? { minutes: live.minutes, closed: live.closed } : null
+			live: live?.issues.length ? { minutes: live.minutes, closed: live.closed } : null,
+			gust: notableGust(route, c.passGust?.pm)
 		};
 	});
 	return plans.reduce((a, b) => (b.minutes < a.minutes ? b : a), plans[0]);

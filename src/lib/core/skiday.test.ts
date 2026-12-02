@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { carryover, medianDepth, skiScore, type ResortConditions } from './skiday';
 import { bestPerResort, makePick } from './recommend';
 import { addDays } from './time';
-import { daytimeSky, isBluebird, snowLine, windLevel, windTag } from './mountain';
+import { daytimeSky, isBluebird, passGustByDate, snowLine, windLevel, windTag } from './mountain';
 import type { DaySummary, Summary } from './types';
 
 const day = (date: string, overnight: number, dayIn = 0): DaySummary => ({
@@ -152,5 +152,12 @@ describe('bluebird', () => {
 		expect(isBluebird(60, 6)).toBe(false);
 		expect(isBluebird(10, 1)).toBe(false);
 		expect(isBluebird(undefined, 8)).toBe(false);
+	});
+});
+
+describe('passGustByDate', () => {
+	it('splits morning and afternoon peaks', () => {
+		const times = ['2027-01-16T04:00', '2027-01-16T07:00', '2027-01-16T09:00', '2027-01-16T15:00', '2027-01-16T21:00'];
+		expect(passGustByDate(times, [90, 40, 55, 30, 99])).toEqual({ '2027-01-16': { am: 55, pm: 30 } });
 	});
 });

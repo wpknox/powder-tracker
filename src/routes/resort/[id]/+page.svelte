@@ -40,7 +40,7 @@
 	const selDay = $derived(s?.days.find((d) => d.date === (selected ?? '')) ?? null);
 	const candidates = $derived(s ? candidateDates(data.nowHour, s.days) : []);
 	const dayScores = $derived(
-		s ? s.days.filter((d) => candidates.includes(d.date)).map((d) => scoreDay(r, d, { ...data.settings, arriveBy }, liveFor(d.date), data.pass)) : []
+		s ? s.days.filter((d) => candidates.includes(d.date)).map((d) => scoreDay(r, d, { ...data.settings, arriveBy }, liveFor(d.date), data.pass, data.wind[d.date])) : []
 	);
 	const best = $derived([...dayScores].sort((a, b) => b.effective - a.effective)[0] ?? null);
 	// When to leave, for each of the next 7 days (today only while there's still time to go).
@@ -58,7 +58,7 @@
 		(s?.days ?? [])
 			.filter((d) => d.date >= today)
 			.map((d) => {
-				const c = { date: d.date, overnightIn: d.overnight, live: liveFor(d.date) };
+				const c = { date: d.date, overnightIn: d.overnight, live: liveFor(d.date), passGust: data.wind[d.date] };
 				return { d, plan: planDrive(r, r.drive_min, c, arriveBy), home: planHome(r, r.drive_min, c, data.settings.leaveResortAt) };
 			})
 			.filter((x) => x.d.date !== today || x.plan.leave > nowMin)
@@ -94,13 +94,13 @@
 		document.querySelector('.dayview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
 	const selDrive = $derived(
-		selDay ? planDrive(r, r.drive_min, { date: selDay.date, overnightIn: selDay.overnight, live: liveFor(selDay.date) }, arriveBy) : null
+		selDay ? planDrive(r, r.drive_min, { date: selDay.date, overnightIn: selDay.overnight, live: liveFor(selDay.date), passGust: data.wind[selDay.date] }, arriveBy) : null
 	);
 	const selScore = $derived(selDay ? dayScores.find((x) => x.date === selDay.date) ?? null : null);
 	// Ski day for the selected day, scored even outside the next-3-days window (weekends are further out).
 	const selSki = $derived.by(() => {
 		if (!s || !selDay) return null;
-		const powder = selScore ?? scoreDay(r, selDay, { ...data.settings, arriveBy }, liveFor(selDay.date), data.pass);
+		const powder = selScore ?? scoreDay(r, selDay, { ...data.settings, arriveBy }, liveFor(selDay.date), data.pass, data.wind[selDay.date]);
 		return skiDay(powder, { today, days: s.days, cond: data.ski.cond, medianDepth: data.ski.medianDepth });
 	});
 	const modelLabel = (m: HourMode) => (m === 'blend' ? 'Blend' : MODEL_LABEL[m]);
@@ -337,6 +337,7 @@
 						<span class="lt"><b class="mono">{fmtClock(plan.leave)}</b><span class="muted">{fmtDrive(plan.minutes)}{plan.route === 'US-285' ? ' · 285' : ''}</span></span>
 					</button>
 					{#if plan.early}<span class="lnote">or {fmtClock(plan.early.leave)} → {fmtDrive(plan.early.minutes)}</span>{/if}
+					{#if plan.gust}<span class="lnote">💨 Kenosha gusts {plan.gust} mph</span>{/if}
 					{#if home.minutes - r.drive_min >= 15}
 						<span class="lnote">Home {fmtClock(home.arrive)} ({fmtDrive(home.minutes)}){home.better ? ` · or leave ${fmtClock(home.better.leave)} → ${fmtDrive(home.better.minutes)}` : ''}</span>
 					{/if}

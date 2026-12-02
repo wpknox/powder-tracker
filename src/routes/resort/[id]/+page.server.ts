@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import { db, getConditions, getGroups, getPassAccess, getResort, getResorts, getRoadSnaps, getSettings, getState, getStates, latestForecast } from '#lib/server/db.ts';
+import { db, getConditions, getGroups, getPassAccess, getPassWind, getResort, getResorts, getRoadSnaps, getSettings, getState, getStates, latestForecast } from '#lib/server/db.ts';
 import { medianDepth } from '#lib/core/skiday.ts';
 import { issuesOn, liveEvents, roadsFetchedAt } from '#lib/core/roads.ts';
 import { routeRoads } from '#lib/core/drive.ts';
@@ -103,6 +103,7 @@ export async function load({ params, locals }) {
 		saved: locals.role !== 'owner' ? [] : saved.results as { id: number; kind: string; title: string | null; note: string | null; start_date: string | null; end_date: string | null; created_at: string }[],
 		ensembleAt: state.summary?.ensembleAt ?? null,
 		pass,
+		wind: await getPassWind(),
 		ski: { cond: conds[resort.id] ?? null, medianDepth: medianDepth(Object.values(conds)) },
 		roads: { fetchedAt: roadsFetchedAt(roadSnaps), issues: roadIssues, routed: routeRoads(resort).length > 0 }
 	};

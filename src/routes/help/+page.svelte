@@ -164,11 +164,20 @@
 			</ul>
 		</details>
 		<details>
+			<summary>Wind on Kenosha Pass</summary>
+			<p>
+				US 285 crosses Kenosha Pass, open and high, where wind drifts snow across the road. The app checks the gust forecast for the
+				pass every 20 minutes; on routes over it, gusts of 45 mph or more add 5–20 minutes (morning gusts on the way up, afternoon gusts
+				on the way home) and show a 💨 note under “When to leave”.
+			</p>
+		</details>
+		<details>
 			<summary>Does it know my pass?</summary>
 			<p>
 				Yes, once you set it up under “Your passes” on the {#if owner}<a href={resolve('/alerts')}>Alerts</a>{:else}Alerts{/if} tab. Each group from
 				Organize can be an unlimited pass or a pass with a number of days. Resorts on an unlimited pass cost nothing extra. A limited pass
 				shows “Epic · 2 left” and costs a little (so a tie goes to your unlimited pass); its days are counted from My days since August 1.
+				On holiday dates (Christmas week, Thanksgiving Friday, MLK and Presidents' weekends) the pick reminds you to check your limited pass for blackouts.
 				Anywhere else, or once the days are used, counts a lift ticket (4″ of snow by default), so it only wins on a clearly bigger day.
 				Friends with the viewer code see picks without your passes.
 			</p>

@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { db, getConditions, getGroups, getPassAccess, getResorts, getRoadSnaps, getSettings, getStates } from '#lib/server/db.ts';
+import { db, getConditions, getGroups, getPassAccess, getPassWind, getResorts, getRoadSnaps, getSettings, getStates } from '#lib/server/db.ts';
 import { corridorIssues, liveEvents, roadsFetchedAt } from '#lib/core/roads.ts';
 import { bluebirdDates } from '#lib/core/mountain.ts';
 import { routeRoads } from '#lib/core/drive.ts';
@@ -22,7 +22,7 @@ export async function load({ locals }) {
 	const owner = locals.role === 'owner';
 	const access = owner ? await getPassAccess(resorts, settings.passes, nowHour.slice(0, 10)) : {};
 	const groupName = (id: number) => groups.find((g) => g.id === id)?.name ?? 'pass';
-	const extra = { live, conds, access, ticketIn: settings.ticketIn, groupName };
+	const extra = { live, conds, access, ticketIn: settings.ticketIn, groupName, wind: await getPassWind() };
 	const best = bestPerResort(resorts, summaries, settings, nowHour, 'soon', extra);
 	const bestWeekend = bestPerResort(resorts, summaries, settings, nowHour, 'weekend', extra);
 	// Bluebird: NWS says mostly clear on a day with fresh snow.

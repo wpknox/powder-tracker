@@ -1,4 +1,5 @@
 // D1 access. The app only ever reads what the cron ingest wrote.
+import type { PassGust } from '#lib/core/drive.ts';
 import { accessFor, seasonStart, type Access, type PassRule } from '#lib/core/passes.ts';
 import { env } from 'cloudflare:workers';
 import type {
@@ -294,4 +295,11 @@ export async function getRoadLog(since: string): Promise<RoadLogRow[]> {
 		.bind(since)
 		.all<RoadLogRow>();
 	return r.results;
+}
+
+/** Kenosha Pass gusts by date, if fetched in the last 6 hours. */
+export async function getPassWind(): Promise<Record<string, PassGust>> {
+	const w = await getKV<{ fetchedAt: string; byDate: Record<string, PassGust> }>('_wind:kenosha');
+	if (!w || Date.now() - Date.parse(w.fetchedAt) > 6 * 3_600_000) return {};
+	return w.byDate;
 }

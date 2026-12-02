@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customRoutes, fmtClock, parseClock, planDrive, planHome, roadSnowDelay, routeKey, routesFor } from './drive';
+import { windDelay, customRoutes, fmtClock, parseClock, planDrive, planHome, roadSnowDelay, routeKey, routesFor } from './drive';
 import { driveTip } from './recommend';
 
 const TUE = '2027-01-12';
@@ -107,5 +107,23 @@ describe('custom resort routes', () => {
 		const plain = planDrive('sunlight', 180, { date: SAT, overnightIn: 0 }, '08:30');
 		const routed = planDrive({ id: 'sunlight', route: 'i70:116' }, 180, { date: SAT, overnightIn: 0 }, '08:30');
 		expect(routed.minutes).toBeGreaterThan(plain.minutes);
+	});
+});
+
+describe('Kenosha wind', () => {
+	const SAT = '2027-01-16';
+	it('slows only routes over Kenosha, and is noted', () => {
+		const calm = planDrive('breck', 110, { date: SAT, overnightIn: 0 }, '08:30');
+		const windy = planDrive('breck', 110, { date: SAT, overnightIn: 0, passGust: { am: 70, pm: null } }, '08:30');
+		// I-70 is the pick either way here; its time doesn't change.
+		expect(windy.route).toBe(calm.route);
+		expect(windy.alt!.minutes - calm.alt!.minutes).toBeGreaterThanOrEqual(15);
+		expect(planDrive('copper', 100, { date: SAT, overnightIn: 0, passGust: { am: 70, pm: 70 } }, '08:30').gust).toBeNull();
+		expect(windDelay(40)).toBe(0);
+		expect(windDelay(50)).toBe(5);
+	});
+	it('the drive home uses the afternoon gust', () => {
+		const p = planHome('eldora', 60, { date: SAT, overnightIn: 0, passGust: { am: null, pm: 80 } }, '15:30');
+		expect(p.gust).toBeNull();
 	});
 });

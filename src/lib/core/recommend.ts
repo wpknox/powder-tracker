@@ -6,7 +6,7 @@ import { dayName, dayType, fmtDrive, relDay, weekendDates, type DayType } from '
 
 export { weekendDates };
 import { round1 } from './snow';
-import { fmtClock, planDrive, planHome, type DrivePlan, type HomePlan } from './drive';
+import { fmtClock, planDrive, planHome, type DrivePlan, type HomePlan, type PassGust } from './drive';
 import { kindLabel, type RoadEvent } from './roads';
 import { medianDepth, skiDay, type ResortConditions, type SkiDay } from './skiday';
 
@@ -86,7 +86,9 @@ export function scoreDay(
 	/** Live road events; only pass them when `day` is today. */
 	live?: RoadEvent[],
 	/** Lift-ticket or pass-day cost for this resort (passes.ts), if any. */
-	pass?: ScorePart | null
+	pass?: ScorePart | null,
+	/** Kenosha Pass gusts for this date. */
+	passGust?: PassGust
 ): DayScore {
 	const parts: ScorePart[] = [];
 	// 1. Snow value — leans on the low end of the range so an optimistic model
@@ -112,7 +114,7 @@ export function scoreDay(
 	const afterCrowd = snow * (1 - crowdPct);
 
 	// 3. Drive cost, using the predicted drive for this day (traffic + snow on the road). First hour is free.
-	const drive = planDrive(resort, resort.drive_min, { date: day.date, overnightIn: day.overnight, live }, settings.arriveBy);
+	const drive = planDrive(resort, resort.drive_min, { date: day.date, overnightIn: day.overnight, live, passGust }, settings.arriveBy);
 	const driveH = drive.minutes / 60;
 	const drivePenalty = Math.max(0, driveH - 1) * settings.inchesPerDriveHour;
 	const worst = drive.live?.issues[0]?.event;
@@ -136,7 +138,7 @@ export function scoreDay(
 		drive,
 		gustMph: day.gustMph,
 		home: settings.leaveResortAt
-			? planHome(resort, resort.drive_min, { date: day.date, overnightIn: day.overnight, live }, settings.leaveResortAt)
+			? planHome(resort, resort.drive_min, { date: day.date, overnightIn: day.overnight, live, passGust }, settings.leaveResortAt)
 			: undefined
 	};
 }
@@ -169,6 +171,7 @@ export function driveTip(d: DrivePlan): string | null {
 		);
 	}
 	if (d.early) tips.push(`Leave at ${fmtClock(d.early.leave)} and it's ${fmtDrive(d.early.minutes)} in the car instead of ${fmtDrive(d.minutes)}.`);
+	if (d.gust) tips.push(`Kenosha Pass gusts to ${d.gust} mph: expect blowing snow.`);
 	return tips.join(' ') || null;
 }
 
@@ -181,6 +184,7 @@ export function homeTip(h: HomePlan | undefined): string | null {
 		tip += ` ${when} and it's ${fmtDrive(h.better.minutes)}.`;
 	}
 	if (h.live?.closed) tip += ' A road on the way home is closed right now.';
+	if (h.gust) tip += ` Kenosha gusts to ${h.gust} mph that afternoon.`;
 	return tip;
 }
 
@@ -231,11 +235,13 @@ export function bestPerResort(
 		access?: Record<string, Access | null>;
 		ticketIn?: number;
 		groupName?: (id: number) => string;
+		/** Kenosha Pass gusts by date. */
+		wind?: Record<string, PassGust>;
 	} = {}
 ): Record<string, DayScore | null> {
 	const out: Record<string, DayScore | null> = {};
 	const today = nowHour.slice(0, 10);
-	const { live, conds = {}, access = {}, ticketIn = 4, groupName = String } = extra;
+	const { live, conds = {}, access = {}, ticketIn = 4, groupName = String, wind = {} } = extra;
 	const med = medianDepth(Object.values(conds));
 	for (const r of resorts) {
 		const s = summaries[r.id];
@@ -248,7 +254,7 @@ export function bestPerResort(
 		const scores = s.days
 			.filter((d) => dates.includes(d.date))
 			.map((d) => {
-				const sc = scoreDay(r, d, settings, d.date === today ? live : undefined, pass);
+				const sc = scoreDay(r, d, settings, d.date === today ? live : undefined, pass, wind[d.date]);
 				sc.ski = skiDay(sc, { today, days: s.days, cond: conds[r.id], medianDepth: med });
 				sc.passNote = blackoutNote(access[r.id], d.date, groupName) ?? undefined;
 				return sc;
