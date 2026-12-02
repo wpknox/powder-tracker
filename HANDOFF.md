@@ -2,11 +2,12 @@
 
 ## Status
 
-v1 plus this session's additions work locally and are verified; **not deployed yet**. Deploying is the next job:
-the owner can't use it on their phone until it's online.
+v1 plus this session's additions work locally and are verified, and the code is on GitHub (public). It is
+**not deployed yet**. Deploying is the next job: the owner can't use it on their phone until it's online.
+Deploy decisions are made (Workers + Cloudflare Access + passcode); the owner is still choosing a passcode.
 
 Verified at the end of this session:
-- `npm run check`: 0 errors. `npm test`: 40 tests pass (`core.test.ts`, `drive.test.ts`).
+- `npm run check`: 0 errors. `npm test`: 49 tests pass (`core.test.ts`, `drive.test.ts`, `access.test.ts`).
 - `npm run build` succeeds and the cron wrapper is applied.
 - Every UI change was exercised in the browser at 390×844, including touch drag (CDP touch events).
 - Earlier, in session 1: every ingest stage runs OK against the live APIs, and the scheduled handler fires under `wrangler dev`.
@@ -51,29 +52,64 @@ Not exercised yet: adding a custom resort through `/manage` search (the
 - **Research:** `docs/research/drive-times.md` covers I-70 patterns, the 285 alternative, data sources (CDOT
   COtrip, Google/TomTom/Mapbox routing) and a privacy note: send a public origin, never the owner's home.
 
-## Access control (added end of session 2)
+## Repo and access control (end of session 2)
 
-Repo is public on GitHub (`wpknox/powder-tracker`). Owner and read-only viewer passcodes, fail-closed when
-deployed without `APP_PASSCODE`, viewers get no personal pages or edit controls, 1.5 s delay on wrong codes,
-noindex/robots + frame headers. Verified over HTTP on the wrangler build for stranger/viewer/owner and the
-locked state; screenshots `.playwright-mcp/viewer-*.png`. Per-friend accounts with invite codes (own pins and
-settings) were discussed and deferred until after deploy.
+- **GitHub:** public repo https://github.com/wpknox/powder-tracker, branch `main`. Before the first push,
+  everything committed was scanned for keys and tokens; none found. `.gitignore` also blocks `.dev.vars*`,
+  `.env*`, `*.pem`, `*.key`, `.playwright-mcp/` and pnpm leftovers.
+- **Roles** (`src/lib/core/access.ts`, tested in `access.test.ts`):
+  - owner (`APP_PASSCODE`): everything.
+  - viewer (`VIEWER_PASSCODE`, optional, for friends): GET only on `/`, `/resort/*`, `/obs` and `/help`.
+    No Saved, My days, Alerts or Organize pages; no pin, Refresh or save controls; saved notes are stripped
+    from resort pages.
+  - none: only the login page and `/api/cron` (which has its own per-isolate token).
+- **Fails closed:** deployed with a passcode that is missing or under 12 characters, every page answers 503
+  "locked". Cron keeps running. With no passcode set, only localhost runs open.
+- **Other safeguards:** 1.5 s wait after each wrong passcode. `X-Robots-Tag: noindex`, `robots.txt`
+  disallow-all, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`. Changing a passcode signs out
+  everyone who used it.
+- **Verified:** over HTTP on the wrangler build for stranger, viewer, owner and the locked state. Viewer
+  screenshots: `.playwright-mcp/viewer-*.png`. `npm run check` 0 errors; `npm test` 49 pass.
+- **Known nit:** links to Organize in the `/help` FAQ show to viewers and lead to a 403 page.
+- **Deferred:** a login for each friend with their own pins and settings (invite codes). Discussed with the
+  owner; to come after deploy, if wanted.
+
+## Decisions for deploy (owner, 2026-12-01)
+
+- **Host on Workers, not Pages.** Pages has no cron triggers, and the staged ingest needs the 5-minute
+  cron. `powder-tracker.pages.dev` was unregistered (DNS doesn't resolve), but it would need a second Worker
+  just for cron, so it was dropped. The URL will be `powder-tracker.<account-subdomain>.workers.dev`. The
+  account's workers.dev subdomain looks like `misty-cell-863d`, judging by another project. The owner can
+  rename it once under Workers → Subdomain, but that changes the URL of every Worker on the account.
+- **Private site:** put **Cloudflare Access** in front, allowing only the owner's email (one-time PIN
+  login, session up to 1 month), **and** keep the passcode as a second lock. Friends can be added to the
+  Access policy later.
+- **The passcode stays out of the repo.** The owner hasn't chosen one yet. Never write it to a file, a
+  commit, a command-line argument or chat. `npx wrangler secret put APP_PASSCODE` prompts for it with
+  hidden input, so the owner types it there and nowhere else. For local tests use throwaway values in
+  `.dev.vars` (git-ignored) and delete the file afterwards.
 
 ## Next: deploy (do this first)
 
-1. The owner runs `! npx wrangler login` (needs a browser).
+1. The owner runs `! npx wrangler login`; their token had expired at the end of session 2.
 2. `npx wrangler d1 create powder-tracker`, then paste the returned `database_id` into `wrangler.jsonc`. It's
-   currently the placeholder `00000000-0000-0000-0000-000000000000`.
+   currently the placeholder `00000000-0000-0000-0000-000000000000`. The ID is safe to commit: it is useless
+   without the owner's Cloudflare login.
 3. `npm run db:migrate:remote`
-4. `npm run deploy`. Note the `*.workers.dev` URL.
-5. **Before opening the URL**, set `npx wrangler secret put APP_PASSCODE` (12+ chars). Until then the app
-   answers 503 "locked" (cron still runs). Optionally `VIEWER_PASSCODE` for friends (read-only).
-6. On the deployed site, run **Refresh** once from the Forecast tab. Then watch `npx wrangler tail` through a
+4. Re-check `curl -m 15 https://api.open-meteo.com/` (see Loose ends), then `npm run deploy`. Note the
+   `*.workers.dev` URL. It answers 503 "locked" until step 5, which is expected.
+5. **The owner** runs `! npx wrangler secret put APP_PASSCODE` and types a passcode of 12+ characters at the
+   prompt. Optional, later: `VIEWER_PASSCODE` for friends.
+6. **The owner** turns on Access, with Claude walking them through it: Workers & Pages → powder-tracker →
+   Settings → Domains & Routes → workers.dev → Enable Cloudflare Access. Then edit the Access policy to
+   allow only their email and set the session to 1 month. Check from a private window that a stranger
+   gets the Cloudflare sign-in, not the app.
+7. On the deployed site, run **Refresh** once from the Forecast tab. Then watch `npx wrangler tail` through a
    full hour of cron slots for `exceeded CPU` or failing stages.
-7. Owner: open the URL in Safari → Share → Add to Home Screen. On the Alerts tab, check the arrival time (8:30),
+8. Owner: open the URL in Safari → Share → Add to Home Screen. On the Alerts tab, check the arrival time (8:30),
    make a random ntfy topic, save, subscribe in the ntfy app, and press Send test. The remote DB starts empty,
    so pins, groups and settings need setting again (the local ones are test data).
-8. Suggest `git init` and a first commit before deploying, so there's a known-good version to return to.
+9. Commit the real `database_id` and push. Update README's Deploy section to mention Access.
 
 ## After deploy: the owner's priorities
 
