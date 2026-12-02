@@ -13,7 +13,7 @@
 // A second cron (ROADS_CRON, minutes 2, 7, 12…) runs the `roads` stage only: one or two COtrip
 // feeds per run (ROAD_ROTATION), so chain law and incidents refresh every 10 minutes, closures
 // and winter road conditions every 20. Road alerts go out from the same stage.
-import { db, getKV, getResorts, getRoadSnaps, getSettings, getStates, latestEnsemble, latestForecast, setKV } from './db';
+import { db, getKV, getResorts, getRoadSnaps, getSettings, getStates, latestEnsemble, latestForecast, logRoadEvents, setKV } from './db';
 import { fetchEnsembles, fetchForecasts, fetchNws, fetchRoadFeed, fetchSnotel, nwsGridUrl, sendNtfy } from './sources';
 import { liveEvents, roadAlerts, type RoadFeed } from '#lib/core/roads.ts';
 import { routesFor } from '#lib/core/drive.ts';
@@ -220,7 +220,9 @@ async function stageHousekeep({ all }: StageCtx): Promise<StageOutput> {
 	const old = new Date(Date.now() - 45 * 86400_000).toISOString();
 	const stmts = [
 		db().prepare('DELETE FROM forecast_runs WHERE fetched_at < ?').bind(cutoff),
-		db().prepare('DELETE FROM alerts_sent WHERE sent_at < ?').bind(old)
+		db().prepare('DELETE FROM alerts_sent WHERE sent_at < ?').bind(old),
+		// Road history: keep about two seasons.
+		db().prepare('DELETE FROM road_log WHERE last_seen < ?').bind(new Date(Date.now() - 400 * 86400_000).toISOString())
 	];
 	const local = nowLocalHour(HOME_TZ);
 	const hour = Number(local.slice(11, 13));
@@ -281,7 +283,11 @@ async function sendRoadAlerts(all: Resort[], origin: string): Promise<number> {
 
 async function stageRoads({ all, batch, origin }: StageCtx): Promise<StageOutput> {
 	const feeds = ROAD_ROTATION[batch % ROAD_ROTATION.length];
-	for (const f of feeds) await setKV(`_roads:${f}`, await fetchRoadFeed(f));
+	for (const f of feeds) {
+		const snap = await fetchRoadFeed(f);
+		await setKV(`_roads:${f}`, snap);
+		await logRoadEvents(snap);
+	}
 	// Closures and chain law are what alerts care about; check after those feeds refresh.
 	const sent = feeds.includes('winterDriving') ? 0 : await sendRoadAlerts(all, origin);
 	return { resorts: [], sent };

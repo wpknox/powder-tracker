@@ -71,6 +71,21 @@
 		</section>
 	{/each}
 
+	{#if data.history.length}
+		<section class="card corridor">
+			<h2>This season so far</h2>
+			<table class="hist">
+				<thead><tr><th>Road</th><th>What</th><th>Times</th><th>Hours</th><th>Weekend</th></tr></thead>
+				<tbody>
+					{#each data.history.slice(0, 12) as h (h.route + h.kind)}
+						<tr><td>{h.route}</td><td>{kindLabel(h.kind)}</td><td>{h.count}</td><td>{h.hours}</td><td>{h.weekend}</td></tr>
+					{/each}
+				</tbody>
+			</table>
+			<p class="clear small">Counted from what COtrip reported while the app was checking. “Weekend” is how many started on a Saturday or Sunday.</p>
+		</section>
+	{/if}
+
 	<div class="links">
 		<a class="btn secondary small" href="https://www.cotrip.org/" target="_blank" rel="noopener">COtrip map & cameras ↗</a>
 		<a class="btn secondary small" href={resolve('/help')}>How roads affect leave times</a>
@@ -164,6 +179,30 @@
 		margin: 0;
 		font-size: 13.5px;
 		color: var(--muted);
+	}
+	.hist {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 13px;
+		margin-bottom: 6px;
+	}
+	.hist th {
+		text-align: left;
+		font-size: 11px;
+		color: var(--muted);
+		font-weight: 700;
+		padding: 2px 4px 4px 0;
+	}
+	.hist td {
+		padding: 3px 4px 3px 0;
+		border-top: 1px solid rgba(27, 42, 74, 0.1);
+	}
+	.hist td:nth-child(n + 3),
+	.hist th:nth-child(n + 3) {
+		text-align: right;
+	}
+	.small {
+		font-size: 12px;
 	}
 	.links {
 		display: flex;

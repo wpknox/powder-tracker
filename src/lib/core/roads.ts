@@ -356,3 +356,47 @@ export function roadsFetchedAt(snaps: (RoadSnapshot | null)[]): string | null {
 	const t = snaps.map((s) => s?.fetchedAt).filter((x): x is string => !!x).sort((a, b) => a.localeCompare(b));
 	return t[t.length - 1] ?? null;
 }
+
+// ---- History -------------------------------------------------------------
+
+/** One row of road_log. */
+export interface RoadLogRow {
+	id: string;
+	kind: RoadKind;
+	route: string;
+	dir: string | null;
+	first_seen: string;
+	last_seen: string;
+}
+
+/** Kinds worth keeping a record of (conditions change too often to mean much). */
+export const LOGGED_KINDS: RoadKind[] = ['closure', 'chain', 'traction', 'incident'];
+
+export interface RoadHistoryLine {
+	route: string;
+	kind: RoadKind;
+	count: number;
+	/** Total hours seen (first to last sighting; a single sighting counts as 15 min). */
+	hours: number;
+	/** How many started on a Saturday or Sunday (Denver time). */
+	weekend: number;
+}
+
+const DENVER_DOW = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', weekday: 'short' });
+
+/** Season summary by route and kind, most hours first. */
+export function roadHistory(rows: RoadLogRow[]): RoadHistoryLine[] {
+	const by = new Map<string, RoadHistoryLine>();
+	for (const r of rows) {
+		const key = `${r.route}|${r.kind}`;
+		const line = by.get(key) ?? { route: r.route, kind: r.kind, count: 0, hours: 0, weekend: 0 };
+		line.count++;
+		line.hours += Math.max(0.25, (Date.parse(r.last_seen) - Date.parse(r.first_seen)) / 3_600_000);
+		const dow = DENVER_DOW.format(new Date(r.first_seen));
+		if (dow === 'Sat' || dow === 'Sun') line.weekend++;
+		by.set(key, line);
+	}
+	return [...by.values()]
+		.map((l) => ({ ...l, hours: Math.round(l.hours * 10) / 10 }))
+		.sort((a, b) => b.hours - a.hours || b.count - a.count);
+}

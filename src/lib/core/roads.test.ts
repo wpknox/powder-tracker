@@ -1,18 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	closeBrace,
-	corridorIssues,
-	issuesOn,
-	kindOf,
-	liveDelay,
-	liveEvents,
-	milePoints,
-	parseRoadFeed,
-	roadAlerts,
-	shortLine,
-	type RoadEvent,
-	type RoadSnapshot
-} from './roads';
+import { closeBrace, corridorIssues, issuesOn, kindOf, liveDelay, liveEvents, milePoints, parseRoadFeed, roadAlerts, roadHistory, shortLine, type RoadEvent, type RoadSnapshot } from './roads';
 import { planDrive, routeRoads, ROUTES } from './drive';
 
 /** A feature shaped like COtrip's map-features output, with a big geometry blob. */
@@ -158,5 +145,21 @@ describe('roadAlerts', () => {
 		const events = [ev({ id: 'tun', mp: [214, 216] })];
 		expect(roadAlerts({ ...base, events, driveDay: false })).toEqual([]);
 		expect(roadAlerts({ ...base, events, localHour: '2027-01-16T13:00' })).toEqual([]);
+	});
+});
+
+describe('roadHistory', () => {
+	it('sums hours and weekend starts per route and kind', () => {
+		const rows = [
+			// Sat Jan 16 2027, 10 am Denver = 17:00Z; 3 h
+			{ id: 'a', kind: 'closure' as const, route: 'I-70', dir: 'E', first_seen: '2027-01-16T17:00:00Z', last_seen: '2027-01-16T20:00:00Z' },
+			// Tue, seen once
+			{ id: 'b', kind: 'closure' as const, route: 'I-70', dir: 'W', first_seen: '2027-01-19T17:00:00Z', last_seen: '2027-01-19T17:00:00Z' },
+			{ id: 'c', kind: 'chain' as const, route: 'US 40', dir: 'both', first_seen: '2027-01-17T15:00:00Z', last_seen: '2027-01-17T16:00:00Z' }
+		];
+		expect(roadHistory(rows)).toEqual([
+			{ route: 'I-70', kind: 'closure', count: 2, hours: 3.3, weekend: 1 },
+			{ route: 'US 40', kind: 'chain', count: 1, hours: 1, weekend: 1 }
+		]);
 	});
 });

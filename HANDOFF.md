@@ -38,6 +38,10 @@ when a pull adds a migration.
     Aug 1 at that group's resorts, not counting resorts also on an unlimited pass); off-pass or used up: −ticket.
     Owner only (viewers get no pass cost or tags). Also removed a Denver neighborhood from the default
     `homeLabel` and a seed comment (it is still in git history).
+15. **Road history** (migration **0006** `road_log`, applied local + remote): each roads run upserts closures,
+    chain/traction law and incidents (first_seen/last_seen per COtrip id); housekeep prunes after 400 days.
+    `/roads` shows "This season so far" (count, hours, weekend starts per road and kind, `roadHistory()`).
+    Next: compare these against `LIVE_DELAY` / `PEAK_HOME` once a few storm weekends are logged.
 13. `.grid2` in `app.css` used `1fr 1fr`, so inputs overflowed the resort editor on a phone; now `minmax(0, 1fr)`.
 
 ## Session 4 (2026-12-02): what was built
@@ -100,7 +104,7 @@ Strava**; manual deploys are fine.
    snowy weekend morning. Ask how the live delays and Ski day felt.
 2. `npx wrangler tail`: confirm `roads/0..3` and the forecast stages stay under the CPU limit, and that a road
    alert fires once on a real closure (check `alerts_sent` for `road:%`).
-3. Ideas not built: Kenosha wind, logging COtrip events to tune `drive.ts` (and the `PEAK_HOME` guesses),
+3. Ideas not built: Kenosha wind, tuning `drive.ts` delays from `road_log` once it has a season's data,
    Epic/Ikon blackout dates (holiday weekends on limited passes), friend accounts. Watch whether the
    ratio suggestions look sane once real storms are logged (needs ~4 storms with SNOTEL new snow).
 

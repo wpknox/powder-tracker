@@ -12,7 +12,7 @@ import type {
 	Summary
 } from '#lib/core/types.ts';
 import { DEFAULT_SETTINGS } from '#lib/core/types.ts';
-import { ROAD_FEEDS, type RoadSnapshot } from '#lib/core/roads.ts';
+import { LOGGED_KINDS, liveEvents, ROAD_FEEDS, type RoadLogRow, type RoadSnapshot } from '#lib/core/roads.ts';
 import type { ResortConditions } from '#lib/core/skiday.ts';
 
 export const db = () => env.DB;
@@ -268,4 +268,30 @@ export async function getPassAccess(
 		for (const r of rows.results) used[r.g] = r.n;
 	}
 	return Object.fromEntries(resorts.map((r) => [r.id, accessFor(r.groups, passes, used)]));
+}
+
+/** Record a feed's current closures, chain/traction law and incidents: new ids insert, known ones extend last_seen. */
+export async function logRoadEvents(snap: RoadSnapshot): Promise<void> {
+	const now = snap.fetchedAt;
+	const events = liveEvents([snap], Date.parse(now)).filter((e) => LOGGED_KINDS.includes(e.kind));
+	if (!events.length) return;
+	await db().batch(
+		events.map((e) =>
+			db()
+				.prepare(
+					`INSERT INTO road_log (id, kind, route, dir, mp_lo, mp_hi, title, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+					 ON CONFLICT(id) DO UPDATE SET last_seen = excluded.last_seen, kind = excluded.kind`
+				)
+				.bind(e.id, e.kind, e.route, e.dir, e.mp?.[0] ?? null, e.mp?.[1] ?? null, e.title.slice(0, 200), now, now)
+		)
+	);
+}
+
+/** road_log rows since a date, for the season summary. */
+export async function getRoadLog(since: string): Promise<RoadLogRow[]> {
+	const r = await db()
+		.prepare('SELECT id, kind, route, dir, first_seen, last_seen FROM road_log WHERE first_seen >= ? ORDER BY first_seen')
+		.bind(since)
+		.all<RoadLogRow>();
+	return r.results;
 }
