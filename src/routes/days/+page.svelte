@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { ago } from '#lib/format.ts';
 	import { summarizeGpx, type GpxSummary } from '#lib/core/gpx.ts';
 	import { fmtIn } from '#lib/core/snow.ts';
 	import { shortDate } from '#lib/core/time.ts';
 
 	let { data, form } = $props();
 	let adding = $state(false);
+	let syncing = $state(false);
 	let gpx = $state<GpxSummary | null>(null);
 	let gpxError = $state('');
 	let date = $state('');
@@ -70,6 +74,36 @@
 	{#if byResort.length}
 		<p class="byres">{byResort.map(([n, c]) => `${n} ${c}`).join(' · ')}</p>
 	{/if}
+
+	<section class="card strava">
+		<div class="row between">
+			<h2 class="eyebrow">Strava</h2>
+			{#if data.strava.connected}<span class="muted small">{data.strava.athlete ? `${data.strava.athlete} · ` : ''}synced {data.strava.lastSync ? ago(data.strava.lastSync) : 'never'}</span>{/if}
+		</div>
+		{#if !data.strava.configured}
+			<p class="small">Slopes can post each day to Strava, and the app can pull them in here. It needs a Strava API app first: see “Strava sync” in the README.</p>
+		{:else if !data.strava.connected}
+			<p class="small">Pull your ski and snowboard days from Strava (Slopes can post to it). Each evening it checks for new ones.</p>
+			<form method="GET" action={resolve('/days/strava')} data-sveltekit-reload>
+				<input type="hidden" name="connect" value="1" />
+				<button class="btn accent small">Connect Strava</button>
+			</form>
+		{:else}
+			{#if data.strava.lastResult}<p class="small">Last sync: {data.strava.lastResult}.</p>{/if}
+			<div class="row">
+				<form method="POST" action="?/stravaSync" use:enhance={() => { syncing = true; return async ({ update }) => { await update(); syncing = false; }; }}>
+					<button class="btn accent small" disabled={syncing}>{syncing ? 'Syncing…' : 'Sync now'}</button>
+				</form>
+				<form method="POST" action="?/stravaDisconnect" use:enhance={({ cancel }) => { if (!confirm('Disconnect Strava? Days already imported stay.')) cancel(); }}>
+					<button class="btn secondary small">Disconnect</button>
+				</form>
+			</div>
+		{/if}
+		{#if page.url.searchParams.get('strava') === 'connected'}<p class="ok small" role="status">Strava connected.</p>{/if}
+		{#if page.url.searchParams.get('strava') === 'denied'}<p class="err small" role="alert">Strava wasn't connected (cancelled, or the link expired). Try again.</p>{/if}
+		{#if page.url.searchParams.get('strava') === 'failed'}<p class="err small" role="alert">Strava connected, but the first sync failed. Try Sync now.</p>{/if}
+		{#if form?.synced}<p class="ok small" role="status">{form.synced.added} new day{form.synced.added === 1 ? '' : 's'}{form.synced.merged ? `, ${form.synced.merged} matched to days you'd logged` : ''}.</p>{/if}
+	</section>
 
 	{#if form?.added}<p class="ok" role="status">Day logged.</p>{/if}
 	{#if form?.error}<p class="err" role="alert">{form.error}</p>{/if}
@@ -164,6 +198,15 @@
 </div>
 
 <style>
+	.strava {
+		margin-bottom: 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.strava p {
+		margin: 0;
+	}
 	.stats {
 		display: flex;
 		justify-content: space-around;

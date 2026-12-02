@@ -16,6 +16,9 @@ declare global {
 			APP_PASSCODE?: string;
 			/** Optional read-only passcode for friends, 12+ characters. */
 			VIEWER_PASSCODE?: string;
+			/** Strava API app (strava.com/settings/api), for syncing ski days. Optional. */
+			STRAVA_CLIENT_ID?: string;
+			STRAVA_CLIENT_SECRET?: string;
 		}
 	}
 	var __powderCronToken: string | undefined;

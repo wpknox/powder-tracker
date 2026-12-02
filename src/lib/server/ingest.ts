@@ -17,6 +17,7 @@ import { db, getKV, getResorts, getRoadSnaps, getSettings, getStates, latestEnse
 import { fetchEnsembles, fetchForecasts, fetchNws, fetchRoadFeed, fetchSnotel, nwsGridUrl, sendNtfy } from './sources';
 import { liveEvents, roadAlerts, type RoadFeed } from '#lib/core/roads.ts';
 import { ROUTES } from '#lib/core/drive.ts';
+import { getStrava, syncStrava } from './strava';
 import { dayType } from '#lib/core/time.ts';
 import { buildSummary } from '#lib/core/snow.ts';
 import { dailyObs, summarizeObs } from '#lib/core/obs.ts';
@@ -225,6 +226,10 @@ async function stageHousekeep({ all }: StageCtx): Promise<StageOutput> {
 	const hour = Number(local.slice(11, 13));
 	if (hour >= 6 && hour <= 8) stmts.push(...(await captureMorningForecasts(all, local.slice(0, 10))));
 	await db().batch(stmts);
+	// Evenings, after a ski day: pull new ski activities from Strava (if connected).
+	if (hour >= 17 && hour <= 21 && (await getStrava())) {
+		await syncStrava().catch((e) => console.error('[strava] sync failed:', e instanceof Error ? e.message : e));
+	}
 	return { resorts: [] };
 }
 

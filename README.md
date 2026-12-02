@@ -8,13 +8,14 @@ It installs on your phone's home screen, works offline with the last forecast, a
 
 | Tab | What's on it |
 | --- | --- |
-| **Forecast** | Lift-ticket card per resort: 72 h chairlift (each chair = 6 h, filled by how hard it snows), snow stake with the likely range, Go / Worth it / Skip stub, one falling flake per inch. "Where to go" pick on top with its score broken down and a "why not X?" line. Filter by Pinned / All / your groups; sort by your order, best bet, most snow or closest. ☆ pins a resort. |
-| **Resort page** | 72 h hourly chart with a Blend / HRRR / ECMWF / GFS toggle, 15-day bars with ensemble whiskers (faded past day 7), tap a day for Overnight (4 pm–6 am) vs Day (6 am–4 pm), temps, gusts, snow level and rain risk, NWS second opinion, SNOTEL measured snow, forecast vs reality, links (snow report, NWS, CAIC, AFD). Save a forecast snapshot or watch a trip. |
+| **Forecast** | Lift-ticket card per resort: 72 h chairlift (each chair = 6 h, filled by how hard it snows), snow stake with the likely range, Go / Worth it / Skip stub, one falling flake per inch, a 💨 tag when wind holds are likely. "Where to go" pick on top with its score broken down and a "why not X?" line. **Next 3 days / This weekend** toggle: the weekend pick ranks by **Ski day** (powder + recent snow + base − crowds − drive), so there's always a best bet. Roads banner (live COtrip) and a Dump board (most measured snow, last 3 days; most forecast, next 7). Filter by Pinned / All / your groups; sort by your order, best bet, most snow or closest. ☆ pins a resort. |
+| **Resort page** | Snow report / Webcams / Share buttons up top. 72 h hourly chart with a Blend / HRRR / ECMWF / GFS toggle, 15-day bars with ensemble whiskers (faded past day 7), tap a day for Overnight (4 pm–6 am) vs Day (6 am–4 pm), temps, gusts (with a lift-hold read), where the snow line sits on the mountain, Powder and Ski day breakdowns, NWS second opinion, SNOTEL measured snow, forecast vs reality, links (snow report, NWS, CAIC, AFD). Save a forecast snapshot or watch a trip. |
 | **Snow obs** | SNOTEL depth, overnight / 24 h / 72 h new snow, SWE and a 72 h depth sparkline for every resort. |
 | **Saved** | Trip watches (countdown, forecast for your dates, measured snow afterwards) and forecast snapshots ("then vs now vs what fell"). Notes on both. |
-| **My days** | Log a ski day with a 1–5 rating and notes; drop in a Slopes GPX (Logbook → ⋯ → Export As → GPX → Active Time) for runs, lifts, vertical and top speed. Each day shows the forecast and measured snow. Season totals and Ikon days. |
-| **Alerts** | ntfy push: favorite ≥ 6″ in 48 h with the low end ≥ 3″; ≥ 4″ measured overnight; 6 am digest only when something changed by 2″+ (includes trip watches). Deduped per storm. Also: how much an hour of driving is worth to you. |
-| **When to leave** | Set an arrival time (default 8:30, Alerts tab). Each card and resort page says when to leave, from predicted traffic at I-70 choke points, holidays and snow on the passes, and suggests US-285 to Summit County when it's as good. Details: `src/lib/core/drive.ts`, `docs/research/drive-times.md`. |
+| **My days** | Log a ski day with a 1–5 rating and notes; drop in a Slopes GPX (Logbook → ⋯ → Export As → GPX → Active Time) for runs, lifts, vertical and top speed; or **connect Strava** and ski/snowboard activities (Slopes can post to Strava) come in each evening, matched to the nearest resort. Each day shows the forecast and measured snow. Season totals and Ikon days. |
+| **Alerts** | ntfy push: favorite ≥ 6″ in 48 h with the low end ≥ 3″; ≥ 4″ measured overnight; 6 am digest only when something changed by 2″+ (includes trip watches); road closures on the way to a pinned resort (4–10 am on drive days). Deduped per storm / per road event. Also: how much an hour of driving is worth to you. |
+| **When to leave** | Set an arrival time (default 8:30, Alerts tab). Each card and resort page says when to leave, from predicted traffic at I-70 choke points, holidays and snow on the passes, and suggests US-285 to Summit County when it's as good. Today's times also count **live COtrip** closures, chain/traction law, crashes and icy roads on the resort's route (a closed I-70 sends you over 285). Details: `src/lib/core/drive.ts`, `src/lib/core/roads.ts`, `docs/research/drive-times.md`. |
+| **Roads** | `/roads`: everything COtrip reports on the ski corridors (I-70, US 40 Berthoud/Rabbit Ears, 285 + Hoosier, US 6, Boulder Canyon), with "drive home" marked, and links to each COtrip event. Pushes (ntfy) on weekend/holiday/trip mornings when a road to a pinned resort is closed. |
 | **How it works** | FAQ at `/help`: sorting, the weekend toggle, driving, the score and the forecast. |
 | **Organize** | Reorder pinned resorts, edit elevations / drive time / crowd draw / SNOTEL stations / snow-ratio tune, create groups, and add any resort by search (nearest SNOTEL station is linked automatically). |
 
@@ -32,6 +33,9 @@ It installs on your phone's home screen, works offline with the last forecast, a
   half credit for daytime snow; a bonus for cold snow; penalties for wind and rain risk; a crowd discount
   (weekend/holiday × closeness to Denver × storm size × resort size); and a drive penalty (inches per extra hour,
   set on the Alerts tab). Go ≥ 50, Worth it ≥ 25.
+- **Ski day (v2, weekend mode):** the powder parts unclipped, plus snow from the 1–3 days before (½, ¼, ⅒), the
+  last 7 days at SNOTEL (up to +3″), a thin-cover penalty under 24″ of SNOTEL depth (a penalty, never a veto)
+  and ±2″ for a deeper or shallower base than the median resort. Logistic 0–100. `src/lib/core/skiday.ts`.
 
 All of this lives in `src/lib/core/` as pure functions with unit tests (`npm test`).
 
@@ -48,7 +52,10 @@ phone ──► SvelteKit pages (same Worker) ── read only ─────�
   adapter's output with a `scheduled()` handler). Cloudflare Pages is no longer supported by the SvelteKit
   adapter, so this deploys as a Worker with static assets.
 - **Staged ingest** (`src/lib/server/ingest.ts`): each 5-minute slot does one small job, so every run stays inside
-  the free plan's 10 ms CPU limit. Forecasts, ensembles and SNOTEL refresh hourly; NWS every ~3 h.
+  the free plan's 10 ms CPU limit. Forecasts, ensembles and SNOTEL refresh hourly; NWS every ~3 h. A second
+  cron (minutes 2, 7, 12…) fetches COtrip road feeds, one or two per run; the parser skips the map geometry
+  (the winter-roads feed is ~1.7 MB), so a run costs well under 1 ms of parsing. Strava syncs from the
+  housekeep slot in the evening.
   The **Refresh** button on the Forecast tab runs the same stages on demand.
 - **D1** stores one JSON blob per resort per run (not one row per hour), precomputed summaries, SNOTEL daily
   rows, the 6 am forecast per day (for forecast vs reality), saved items, ski days and settings.
@@ -68,32 +75,51 @@ npm run preview        # production build under wrangler, with cron testing:
 
 ## Deploy
 
+Pushing to `main` deploys, if Cloudflare Workers Builds is linked to the repo (Worker → Settings → Build:
+build command **`npm run ci`**, deploy command `npx wrangler deploy`). By hand:
+
 ```sh
 npx wrangler login
-npx wrangler d1 create powder-tracker           # paste the database_id into wrangler.jsonc
-npm run db:migrate:remote
-npm run deploy
+npx wrangler d1 create powder-tracker           # first time: paste the database_id into wrangler.jsonc
+npm run db:migrate:remote                       # after every pull that adds a file under migrations/
+npm run ci && npx wrangler deploy --config .svelte-kit/cloudflare/worker/wrangler.json
 ```
 
-Then open the `*.workers.dev` URL on your phone and **Add to Home Screen** (Safari: Share → Add to Home Screen).
+(`npm run deploy` does the build and deploy in one step.) Then open the `*.workers.dev` URL on your phone and
+**Add to Home Screen** (Safari: Share → Add to Home Screen).
 
 **Set a passcode before first use.** Deployed without one, the app refuses to serve anything (it runs open
-only on localhost). Passcodes must be 12+ characters; the login slows down after a wrong guess.
+only on localhost). Passcodes must be 12+ characters; the login slows down after a wrong guess. Put them in
+`.dev.vars` (git-ignored) and upload with `secret bulk`, which works anywhere; `wrangler secret put` needs a real
+terminal (under a non-interactive shell it stores an empty value):
 
 ```sh
-npx wrangler secret put APP_PASSCODE      # you: full access
-npx wrangler secret put VIEWER_PASSCODE   # optional, for friends: read-only
+# .dev.vars
+APP_PASSCODE=...        # you: full access
+VIEWER_PASSCODE=...     # optional, for friends: read-only
+npx wrangler secret bulk .dev.vars
 ```
 
 | | Owner (`APP_PASSCODE`) | Viewer (`VIEWER_PASSCODE`) |
 |---|---|---|
-| Forecast, resort pages, Snow obs, FAQ | ✓ | ✓ |
+| Forecast, resort pages, Snow obs, Roads, FAQ | ✓ | ✓ |
 | Pin, organize, Refresh, save, groups | ✓ | – |
-| Saved, My days, Alerts (ntfy topic, arrival time) | ✓ | hidden, 403 |
+| Saved, My days, Alerts (ntfy topic, arrival time), Strava | ✓ | hidden, 403 |
 
-Changing a passcode signs out everyone who used it. Secrets live only in Cloudflare (`wrangler secret`),
-never in the repo; for local testing put them in `.dev.vars`, which git ignores. Each copy of this app is
-one person's: someone who wants their own deploys it to their own Cloudflare account and database.
+Changing a passcode signs out everyone who used it. Secrets live only in Cloudflare, never in the repo. Each
+copy of this app is one person's: someone who wants their own deploys it to their own Cloudflare account and database.
+
+### Strava sync (optional)
+
+1. On https://www.strava.com/settings/api create an app. **Authorization Callback Domain**: your Worker's host
+   (e.g. `powder-tracker.<you>.workers.dev`, no `https://`).
+2. Add `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` to `.dev.vars` and run `npx wrangler secret bulk .dev.vars`
+   (it uploads every line, so keep the passcodes in the file too, or use a separate file).
+3. On **My days**, tap **Connect Strava** and approve. It imports this season's ski and snowboard activities,
+   then checks each evening; **Sync now** runs it any time. In Slopes, turn on posting to Strava.
+
+The tokens are stored in D1 (`settings._strava`) and only owner pages and the cron read them; **Disconnect**
+revokes them on Strava and deletes them.
 
 ## Costs and limits
 
@@ -104,9 +130,10 @@ for `exceeded CPU`), Workers Paid ($5/mo) removes it.
 ## Not built yet (from the doc)
 
 - Resort snow reports are **linked, not scraped** (owner's decision): each resort page links to the official report. Scrapers per resort would be too brittle.
-- Automatic Strava bridge for Slopes days (stage 2). Manual GPX upload (stage 1) is in.
 - Auto-tuning snow ratios from the forecast-vs-SNOTEL history. The data is being collected (`forecast_daily`,
   `obs_daily`) and the per-resort "snow ratio tune" is editable.
-- Live lift waits, I-70 closures, and friends / pass-aware picks (open questions in the doc).
+- Live lift waits, live I-70 travel times (COtrip's speed data isn't in the public feed), the drive home, and
+  friends / pass-aware picks (open questions in the doc).
+- A bluebird-day flag (needs cloud cover from the forecast, which isn't fetched yet).
 
-Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), NWS and NRCS SNOTEL.
+Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), NWS and NRCS SNOTEL. Road data: CDOT COtrip.

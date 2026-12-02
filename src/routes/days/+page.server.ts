@@ -2,9 +2,11 @@ import { fail } from '@sveltejs/kit';
 import { db, getGroups, getResorts } from '#lib/server/db.ts';
 import { nowLocalHour } from '#lib/core/time.ts';
 import type { GpxSummary } from '#lib/core/gpx.ts';
+import { disconnectStrava, getStrava, stravaConfigured, syncStrava } from '#lib/server/strava.ts';
 
 interface DayRow {
 	id: number;
+	strava_id: string | null;
 	date: string;
 	resort_id: string | null;
 	rating: number | null;
@@ -18,10 +20,11 @@ interface DayRow {
 }
 
 export async function load() {
-	const [rows, resorts, groups] = await Promise.all([
+	const [rows, resorts, groups, strava] = await Promise.all([
 		db().prepare('SELECT * FROM ski_days ORDER BY date DESC, id DESC').all<DayRow>(),
 		getResorts(),
-		getGroups()
+		getGroups(),
+		getStrava()
 	]);
 	const days = rows.results;
 	// Join each day with what the forecast said and what SNOTEL measured.
@@ -46,7 +49,15 @@ export async function load() {
 		resorts: resorts.map((r) => ({ id: r.id, name: r.name, groups: r.groups })),
 		groups,
 		season,
-		today: nowLocalHour('America/Denver').slice(0, 10)
+		today: nowLocalHour('America/Denver').slice(0, 10),
+		// Status only: tokens never leave the server.
+		strava: {
+			configured: stravaConfigured(),
+			connected: !!strava,
+			athlete: strava?.athleteName ?? null,
+			lastSync: strava?.lastSync ?? null,
+			lastResult: strava?.lastResult ?? null
+		}
 	};
 }
 
@@ -96,6 +107,19 @@ export const actions = {
 		const f = await request.formData();
 		await db().prepare('UPDATE ski_days SET rating = ? WHERE id = ?').bind(Number(f.get('rating')) || null, Number(f.get('id'))).run();
 		return { ok: true };
+	},
+	stravaSync: async () => {
+		try {
+			const r = await syncStrava();
+			if (!r) return fail(400, { error: 'Strava is not connected' });
+			return { synced: r };
+		} catch (e) {
+			return fail(502, { error: `Strava sync failed: ${e instanceof Error ? e.message : String(e)}` });
+		}
+	},
+	stravaDisconnect: async () => {
+		await disconnectStrava();
+		return { disconnected: true };
 	},
 	delete: async ({ request }) => {
 		const id = Number((await request.formData()).get('id'));
