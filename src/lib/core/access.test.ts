@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { access, roleFor, routePath } from './access';
+import { access, roleFor, routePath, safeNext } from './access';
 
 describe('access', () => {
 	it('lets anyone reach the login page and cron hook', () => {
@@ -59,5 +59,15 @@ describe('roleFor', () => {
 	});
 	it('a viewer code equal to the owner code grants owner, never less', () => {
 		expect(roleFor(OWNER, OWNER, OWNER)).toBe('owner');
+	});
+});
+
+describe('safeNext', () => {
+	it('keeps paths on this site and drops everything else', () => {
+		expect(safeNext('/resort/vail?x=1')).toBe('/resort/vail?x=1');
+		expect(safeNext(null)).toBe('/');
+		expect(safeNext('https://evil.example')).toBe('/');
+		expect(safeNext('//evil.example')).toBe('/');
+		expect(safeNext('/\\evil.example')).toBe('/');
 	});
 });

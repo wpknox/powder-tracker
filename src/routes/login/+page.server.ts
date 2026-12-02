@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { roleFor } from '#lib/core/access.ts';
+import { roleFor, safeNext } from '#lib/core/access.ts';
 import { AUTH_COOKIE, ownerCode, roleToken, viewerCode } from '#lib/server/auth.ts';
 import { friendCookie, hashInvite, looksLikeInvite } from '#lib/core/friends.ts';
 import { friendByCode } from '#lib/server/db.ts';
@@ -28,7 +28,6 @@ export const actions = {
 			sameSite: 'lax',
 			maxAge: 60 * 60 * 24 * 365
 		});
-		const next = url.searchParams.get('next') ?? '/';
-		redirect(303, next.startsWith('/') && !next.startsWith('//') ? next : '/');
+		redirect(303, safeNext(url.searchParams.get('next')));
 	}
 };

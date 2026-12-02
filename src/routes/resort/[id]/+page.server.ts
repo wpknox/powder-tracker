@@ -44,11 +44,11 @@ export async function load({ params, locals }) {
 	]);
 	// Ski day needs this resort's SNOTEL conditions and the median depth across all resorts.
 	const [allResorts, allStates] = await Promise.all([getResorts(), getStates()]);
-	const conds = await getConditions(allResorts, allStates, nowLocalHour(resort.tz).slice(0, 10));
-	// Live road events on any of this resort's routes; the page applies them to today's drive.
-	const roadIssues = issuesOn(routeRoads(resort), liveEvents(roadSnaps, Date.now()));
 	const nowHour = nowLocalHour(resort.tz);
 	const today = nowHour.slice(0, 10);
+	const conds = await getConditions(allResorts, allStates, today);
+	// Live road events on any of this resort's routes; the page applies them to today's drive.
+	const roadIssues = issuesOn(routeRoads(resort), liveEvents(roadSnaps, Date.now()));
 	// Pass cost for this resort; personal, so owner only.
 	let access: Access | null = null;
 	if (locals.role === 'owner') access = (await getPassAccess([resort], settings.passes, today))[resort.id] ?? null;

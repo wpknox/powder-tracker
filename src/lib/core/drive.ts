@@ -20,14 +20,13 @@ interface RouteSpec {
 const I70 = 'I-70';
 const VIA_285 = 'US-285';
 
-/** Routes for the seeded resorts. Custom resorts get a plain drive with no choke points. */
 // Mile points: I-70 exits are its mile points (C-470 259, Floyd Hill 244–248, Empire 232, tunnel 215,
 // Silverthorne 205, Frisco 203, Copper 195, Vail Pass 181–195, Vail 176). US 40: Empire ~260,
 // Berthoud Pass 236–249, Winter Park ~228, Rabbit Ears 142–157, Steamboat ~135. US 285: C-470 ~250,
 // Kenosha 201–207, Fairplay 183. CO 9: Fairplay ~60, Hoosier 69–78, Breck ~85, Frisco ~97.
 // US 6: Dillon ~94, Keystone ~100, A-Basin ~105, Loveland Pass 100–109. Approximate; see roads.ts.
 const SEG = (route: string, from: number, to: number, out: RoadSeg['out']): RoadSeg => ({ route, from, to, out });
-const I70_TO = (exit: number) => SEG('I-70', exit, 260, 'W');
+const I70_TO = (exit: number) => SEG(I70, exit, 260, 'W');
 const VIA285_TO_FAIRPLAY = SEG('US 285', 183, 252, 'S');
 
 /** Routes for the seeded resorts. Custom resorts get a plain drive with no choke points. */
@@ -290,13 +289,14 @@ export const parseClock = (hhmm: string): number => {
 	return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : 8 * 60 + 30;
 };
 
+/** A resort with no route model: a plain drive, no choke points. */
+const PLAIN: RouteSpec[] = [{ name: '', extra: 0, chokes: [], roads: [] }];
+
 /**
  * When to leave for a resort on a given day to arrive by `arriveBy` ("09:30").
  * With two routes it takes the one with less time in the car, but prefers US-285 when it's
  * within 10 minutes: a moving road beats a parking lot.
  */
-const PLAIN: RouteSpec[] = [{ name: '', extra: 0, chokes: [], roads: [] }];
-
 export function planDrive(resort: RouteRef, baseMin: number, c: Conditions, arriveBy: string): DrivePlan {
 	const target = parseClock(arriveBy);
 	const found = routesFor(resort);

@@ -68,8 +68,10 @@ export function maybeBlackout(date: string): boolean {
 	const md = date.slice(5);
 	if (md >= '12-26' || md <= '01-03') return true;
 	if (!isHoliday(date)) {
-		// The Saturday and Sunday before a Monday holiday.
 		const d = dow(date);
+		// The Saturday after Thanksgiving.
+		if (d === 6 && isHoliday(addDays(date, -2)) && dow(addDays(date, -2)) === 4) return true;
+		// The Saturday and Sunday before a Monday holiday.
 		if (d === 6) return isHoliday(addDays(date, 2)) && dow(addDays(date, 2)) === 1;
 		if (d === 0) return isHoliday(addDays(date, 1)) && dow(addDays(date, 1)) === 1;
 		return false;

@@ -214,7 +214,8 @@ export async function getConditions(
 	states: Record<string, ResortState>,
 	today: string
 ): Promise<Record<string, ResortConditions>> {
-	const from = new Date(Date.parse(`${today}T12:00:00Z`) - 8 * 86400_000).toISOString().slice(0, 10);
+	// The 7 days before today (today's SNOTEL reading isn't in yet).
+	const from = new Date(Date.parse(`${today}T12:00:00Z`) - 7 * 86400_000).toISOString().slice(0, 10);
 	const rows = await db()
 		.prepare('SELECT station, date, new_in FROM obs_daily WHERE date >= ? AND date < ?')
 		.bind(from, today)
@@ -232,10 +233,10 @@ export async function getConditions(
 		const station = obs?.station ?? r.snotel[0];
 		if (!station) continue;
 		const measured = byStation.get(station) ?? {};
-		const week = Object.entries(measured).filter(([d]) => d >= from);
+		const week = Object.values(measured);
 		out[r.id] = {
 			depthIn: obs?.depthIn ?? null,
-			recent7: week.length ? Math.round(week.reduce((a, [, v]) => a + v, 0) * 10) / 10 : null,
+			recent7: week.length ? Math.round(week.reduce((a, v) => a + v, 0) * 10) / 10 : null,
 			measured
 		};
 	}

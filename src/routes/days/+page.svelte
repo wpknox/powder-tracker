@@ -116,7 +116,7 @@
 			</div>
 		{/if}
 		{#if page.url.searchParams.get('strava') === 'connected'}<p class="ok small" role="status">Strava connected.</p>{/if}
-		{#if page.url.searchParams.get('strava') === 'denied'}<p class="err small" role="alert">Strava wasn't connected (cancelled, or the link expired). Try again.</p>{/if}
+		{#if page.url.searchParams.get('strava') === 'denied'}<p class="err small" role="alert">Strava wasn't connected (canceled, or the link expired). Try again.</p>{/if}
 		{#if page.url.searchParams.get('strava') === 'failed'}<p class="err small" role="alert">Strava connected, but the first sync failed. Try Sync now.</p>{/if}
 		{#if form?.synced}<p class="ok small" role="status">{form.synced.added} new day{form.synced.added === 1 ? '' : 's'}{form.synced.merged ? `, ${form.synced.merged} matched to days you'd logged` : ''}.</p>{/if}
 	</section>

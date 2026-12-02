@@ -21,7 +21,7 @@
 			<summary>What does “My order” mean?</summary>
 			<p>
 				Your pinned resorts first, in the order you set on {#if owner}<a href={resolve('/manage')}>Organize</a>{:else}Organize{/if} (drag the ⠿ handle). Resorts you haven't pinned
-				come after them, A to Z. It never changes with the weather, so your favourites are always in the same place.
+				come after them, A to Z. It never changes with the weather, so your favorites are always in the same place.
 			</p>
 		</details>
 		<details>
@@ -58,7 +58,7 @@
 		<details>
 			<summary>Go / Worth it / Skip</summary>
 			<p>
-				The coloured stub on each card. It rates the single best day in the window: <b>Go</b> is a score of 50+, <b>Worth it</b> 25+, and
+				The colored stub on each card. It rates the single best day in the window: <b>Go</b> is a score of 50+, <b>Worth it</b> 25+, and
 				<b>Skip</b> anything lower. A card can show a decent total and still say Skip when that snow is split over two days, falls during the day,
 				or is eaten by crowds and the drive. That's the powder rating; in weekend mode the card also shows Ski day, which is what ranks it.
 			</p>
@@ -72,7 +72,19 @@
 				<li><b>Flakes</b>: one falling flake per forecast inch.</li>
 				<li><b>+N″ 24 h</b>: snow a nearby SNOTEL station actually measured in the last day.</li>
 				<li><b>★</b>: pinned. Tap it to pin or unpin.</li>
+				<li><b>☀️ bluebird</b>: mostly clear skies (NWS, 9 am–3 pm) with 3″+ of fresh snow in the days before.</li>
+				<li><b>💨 windy / holds likely</b>: gusts of 40+ or 55+ mph in ski hours, when exposed upper lifts may stop.</li>
+				<li><b>Epic · 2 left / 🎟 ticket</b>: what the day costs with your passes (see “Does it know my pass?”).</li>
+				<li><b>Ski day N</b> (weekend mode): the Ski day rating, with “thin base” when SNOTEL shows under 24″ of snow.</li>
 			</ul>
+		</details>
+		<details>
+			<summary>A quick look, like a widget</summary>
+			<p>
+				<a href={resolve('/glance')}>Glance</a> fits on one screen: the next-3-days and weekend picks, the five snowiest pinned resorts
+				(next 72 h · weekend) and whether any road to them is closed or under chain law. It refreshes itself every 10 minutes and
+				whenever you come back to it. On Android, long-press the app icon for shortcuts: This weekend, Glance, Roads, Log a ski day.
+			</p>
 		</details>
 	</div>
 
@@ -89,8 +101,6 @@
 				<li><b>A resort's page</b>: “When to leave” for each of the next 7 days. Use − / + (or tap the time) to try a different arrival time there; it doesn't change your default. Tap a day for its forecast.</li>
 				<li><b>The pick</b>: when to leave, plus a tip when leaving up to an hour earlier saves 15+ minutes in the car.</li>
 			</ul>
-			<p>
-			</p>
 			<p>
 				The drive is predicted per stretch of road: Floyd Hill, the tunnel, Vail Pass, Berthoud, Rabbit Ears, Kenosha and Hoosier. Weekends,
 				holidays, January–February and powder days add traffic, worst around 8–9 am; overnight snow slows the passes. Winter Park skips the
@@ -141,10 +151,18 @@
 			</p>
 		</details>
 		<details>
+			<summary>Wind on Kenosha Pass</summary>
+			<p>
+				US 285 crosses Kenosha Pass, open and high, where wind drifts snow across the road. The app checks the gust forecast for the
+				pass every 20 minutes; on routes over it, gusts of 45 mph or more add 5–20 minutes (morning gusts on the way up, afternoon gusts
+				on the way home) and show a 💨 note under “When to leave”.
+			</p>
+		</details>
+		<details>
 			<summary>How good are the drive predictions?</summary>
 			<p>
-				They're estimates built from CDOT's usual patterns plus live COtrip closures and chain law for today: expect them to be in the right
-				range, not to the minute. They don't see ordinary slow traffic or Kenosha wind.
+				They're estimates built from CDOT's usual patterns, plus today's live COtrip events and the Kenosha gust forecast: expect them to be
+				in the right range, not to the minute. They don't see ordinary slow traffic, and the app has no live travel times.
 			</p>
 		</details>
 	</div>
@@ -164,36 +182,12 @@
 			</ul>
 		</details>
 		<details>
-			<summary>Signed in with your own code?</summary>
-			<p>
-				Then the app is set up for you: the <b>Me</b> tab holds your pinned resorts (or tap ☆ on any card) and your passes, and the
-				pick and the “Epic · 2 left” / “🎟 ticket” tags follow them. A limited pass isn't counted down for you, since there's no ski log
-				for friends. Your settings don't change anyone else's.
-			</p>
-		</details>
-		<details>
-			<summary>A quick look, like a widget</summary>
-			<p>
-				<a href={resolve('/glance')}>Glance</a> fits on one screen: the next-3-days and weekend picks, the five snowiest pinned resorts
-				(next 72 h · weekend) and whether any road to them is closed or under chain law. It refreshes itself every 10 minutes and
-				whenever you come back to it. On Android, long-press the app icon for shortcuts: This weekend, Glance, Roads, Log a ski day.
-			</p>
-		</details>
-		<details>
-			<summary>Wind on Kenosha Pass</summary>
-			<p>
-				US 285 crosses Kenosha Pass, open and high, where wind drifts snow across the road. The app checks the gust forecast for the
-				pass every 20 minutes; on routes over it, gusts of 45 mph or more add 5–20 minutes (morning gusts on the way up, afternoon gusts
-				on the way home) and show a 💨 note under “When to leave”.
-			</p>
-		</details>
-		<details>
 			<summary>Does it know my pass?</summary>
 			<p>
 				Yes, once you set it up under “Your passes” on the {#if owner}<a href={resolve('/alerts')}>Alerts</a>{:else}Alerts{/if} tab. Each group from
 				Organize can be an unlimited pass or a pass with a number of days. Resorts on an unlimited pass cost nothing extra. A limited pass
 				shows “Epic · 2 left” and costs a little (so a tie goes to your unlimited pass); its days are counted from My days since August 1.
-				On holiday dates (Christmas week, Thanksgiving Friday, MLK and Presidents' weekends) the pick reminds you to check your limited pass for blackouts.
+				On holiday dates (Christmas week, the Friday and Saturday after Thanksgiving, MLK and Presidents' weekends) the pick reminds you to check your limited pass for blackouts.
 				Anywhere else, or once the days are used, counts a lift ticket (4″ of snow by default), so it only wins on a clearly bigger day.
 				Friends with the viewer code see picks without your passes.
 			</p>
@@ -274,8 +268,17 @@
 				<li>A pinned resort is forecast {inch(data.alertForecastIn)}+ in the next 48 hours, with the low end at least {inch(data.alertForecastLowIn)}.</li>
 				<li>A pinned resort measured {inch(data.alertObsIn)}+ overnight.</li>
 				<li>A 6 am digest, only when something changed by 2″ or more (including your trip watches).</li>
+				<li>A road on the way to a pinned resort is closed, or has chain law on every route there: 4 to 10 am on weekends, holidays and trip days.</li>
 			</ul>
-			<p>Each storm alerts once. Set it up, change the thresholds or send a test on the {#if owner}<a href={resolve('/alerts')}>Alerts</a>{:else}Alerts{/if} tab.</p>
+			<p>Each storm and each road event alerts once. Set it up, change the thresholds or send a test on the {#if owner}<a href={resolve('/alerts')}>Alerts</a>{:else}Alerts{/if} tab.</p>
+		</details>
+		<details>
+			<summary>Signed in with your own code?</summary>
+			<p>
+				Then the app is set up for you: the <b>Me</b> tab holds your pinned resorts (or tap ☆ on any card) and your passes, and the
+				pick and the “Epic · 2 left” / “🎟 ticket” tags follow them. A limited pass isn't counted down for you, since there's no ski log
+				for friends. Your settings don't change anyone else's.
+			</p>
 		</details>
 	</div>
 

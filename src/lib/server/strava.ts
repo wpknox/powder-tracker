@@ -3,7 +3,7 @@
 import { seasonStart } from '#lib/core/passes.ts';
 import { env } from 'cloudflare:workers';
 import { db, getKV, getResorts, setKV } from './db';
-import { activityToDay, isSkiActivity, syncAfter, type StravaActivity } from '#lib/core/strava.ts';
+import { activityToDay, isSkiActivity, morePages, STRAVA_PAGE, syncAfter, type StravaActivity } from '#lib/core/strava.ts';
 
 const API = 'https://www.strava.com/api/v3';
 const KEY = '_strava';
@@ -86,7 +86,6 @@ export async function disconnectStrava(): Promise<void> {
 	await db().prepare('DELETE FROM settings WHERE key = ?').bind(KEY).run();
 }
 
-
 /**
  * Pull ski activities since the last sync into ski_days. A day already logged by hand (GPX) for
  * the same date and resort gets the Strava stats it's missing instead of a duplicate.
@@ -96,12 +95,20 @@ export async function syncStrava(): Promise<{ added: number; merged: number } | 
 	if (!saved || !stravaConfigured()) return null;
 	const a = await freshToken(saved);
 	const after = syncAfter(a.lastSync, seasonStart(new Date().toISOString().slice(0, 10)));
-	const res = await fetch(`${API}/athlete/activities?after=${after}&per_page=100`, { headers: { Authorization: `Bearer ${a.accessToken}` } });
-	if (!res.ok) {
-		await setKV(KEY, { ...a, lastResult: `Strava answered ${res.status}` });
-		throw new Error(`Strava activities ${res.status}`);
+	// Every activity type counts toward a page, so a busy fall of runs and rides can fill several.
+	const acts: StravaActivity[] = [];
+	for (let page = 1; ; page++) {
+		const res = await fetch(`${API}/athlete/activities?after=${after}&per_page=${STRAVA_PAGE}&page=${page}`, {
+			headers: { Authorization: `Bearer ${a.accessToken}` }
+		});
+		if (!res.ok) {
+			await setKV(KEY, { ...a, lastResult: `Strava answered ${res.status}` });
+			throw new Error(`Strava activities ${res.status}`);
+		}
+		const batch = (await res.json()) as StravaActivity[];
+		acts.push(...batch.filter(isSkiActivity));
+		if (!morePages(batch.length, page)) break;
 	}
-	const acts = ((await res.json()) as StravaActivity[]).filter(isSkiActivity);
 	const resorts = await getResorts();
 	let added = 0;
 	let merged = 0;

@@ -11,12 +11,12 @@ export interface StravaActivity {
 	/** Local time, ISO with a misleading "Z": "2027-01-16T09:12:00Z". */
 	start_date_local: string;
 	start_latlng?: [number, number] | [] | null;
-	/** metres */
+	/** meters */
 	distance?: number;
 	/** seconds */
 	elapsed_time?: number;
 	moving_time?: number;
-	/** metres; for downhill days this is roughly the lift-served vertical */
+	/** meters; for downhill days this is roughly the lift-served vertical */
 	total_elevation_gain?: number;
 	/** m/s */
 	max_speed?: number;
@@ -75,6 +75,13 @@ export function activityToDay(a: StravaActivity, resorts: { id: string; lat: num
 		topMph: round(a.max_speed, 2.23694, 1)
 	};
 }
+
+/** Activities per page, and the most pages one sync reads (Strava's limit is 200/page; 100 keeps responses small). */
+export const STRAVA_PAGE = 100;
+export const STRAVA_MAX_PAGES = 10;
+
+/** Keep paging while a page comes back full, up to the cap. */
+export const morePages = (pageLen: number, page: number) => pageLen === STRAVA_PAGE && page < STRAVA_MAX_PAGES;
 
 /** Strava's `after` for the next sync: a couple of days before the last one (late uploads), or the season start. */
 export function syncAfter(lastSyncIso: string | null, seasonStart: string): number {

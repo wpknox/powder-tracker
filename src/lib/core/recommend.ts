@@ -305,7 +305,6 @@ function headlineFor(top: DayScore, today: string, window: PickWindow): string {
 
 export function makePick(
 	best: Record<string, DayScore | null>,
-	resorts: Pick<Resort, 'id' | 'drive_min'>[],
 	today: string,
 	window: PickWindow = 'soon'
 ): PowderPick | null {

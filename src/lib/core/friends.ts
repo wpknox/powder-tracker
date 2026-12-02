@@ -24,7 +24,8 @@ export const normalizeCode = (entered: string) => entered.toUpperCase().replace(
 /** Looks like an invite code (so the login can skip the database for owner/viewer passcodes). */
 export const looksLikeInvite = (entered: string) => normalizeCode(entered).length === INVITE_LEN;
 
-async function sha256(s: string): Promise<string> {
+/** Hex SHA-256 of a string (Web Crypto). Also used for the owner/viewer cookie tokens. */
+export async function sha256(s: string): Promise<string> {
 	const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
 	return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }

@@ -55,7 +55,7 @@ describe('pass-aware pick', () => {
 				ticketIn: 4,
 				groupName: names
 			});
-			return makePick(best, [copper, breck], '2027-01-14', 'soon')?.best.resortId;
+			return makePick(best, '2027-01-14', 'soon')?.best.resortId;
 		};
 		expect(run(10, 3)).toBe('copper'); // Epic days used up: +2″ isn't worth a ticket
 		expect(run(18, 3)).toBe('breck'); // +10″ is
@@ -75,6 +75,8 @@ describe('maybeBlackout', () => {
 		// Thanksgiving 2026 is Thu Nov 26: Thursday no, Friday yes.
 		expect(maybeBlackout('2026-11-26')).toBe(false);
 		expect(maybeBlackout('2026-11-27')).toBe(true);
+		expect(maybeBlackout('2026-11-28')).toBe(true);
+		expect(maybeBlackout('2026-11-29')).toBe(false);
 		expect(maybeBlackout('2026-12-22')).toBe(false);
 	});
 	it('only notes it for a limited pass', () => {

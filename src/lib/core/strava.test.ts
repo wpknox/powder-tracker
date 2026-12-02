@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityToDay, isSkiActivity, nearestResort, syncAfter } from './strava';
+import { activityToDay, isSkiActivity, morePages, nearestResort, STRAVA_MAX_PAGES, STRAVA_PAGE, syncAfter } from './strava';
 
 const resorts = [
 	{ id: 'breck', lat: 39.4817, lon: -106.0384 },
@@ -50,5 +50,14 @@ describe('strava', () => {
 	it('syncs from the season start, then from a few days before the last sync', () => {
 		expect(syncAfter(null, '2026-08-01')).toBe(Date.parse('2026-08-01T00:00:00Z') / 1000);
 		expect(syncAfter('2027-01-20T00:00:00Z', '2026-08-01')).toBe(Date.parse('2027-01-17T00:00:00Z') / 1000);
+	});
+});
+
+describe('morePages', () => {
+	it('keeps paging while pages are full, up to the cap', () => {
+		expect(morePages(STRAVA_PAGE, 1)).toBe(true);
+		expect(morePages(37, 1)).toBe(false);
+		expect(morePages(0, 2)).toBe(false);
+		expect(morePages(STRAVA_PAGE, STRAVA_MAX_PAGES)).toBe(false);
 	});
 });

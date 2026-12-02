@@ -87,7 +87,7 @@ describe('Ski day in weekend mode', () => {
 			conds: { vail: cond(40), loveland: cond(40) }
 		});
 		expect(best.vail?.ski?.score).toBeGreaterThan(best.loveland?.ski?.score ?? 100);
-		const pick = makePick(best, [vail, loveland], WED, 'weekend');
+		const pick = makePick(best, WED, 'weekend');
 		expect(pick?.best.resortId).toBe('vail');
 		expect(pick?.window).toBe('weekend');
 	});
@@ -97,7 +97,7 @@ describe('Ski day in weekend mode', () => {
 		const best = bestPerResort([vail, loveland], summaries, settings, `${WED}T07:00`, 'weekend', {
 			conds: { vail: cond(30), loveland: cond(30) }
 		});
-		const pick = makePick(best, [vail, loveland], WED, 'weekend');
+		const pick = makePick(best, WED, 'weekend');
 		expect(pick?.best.resortId).toBe('loveland'); // same base, shorter drive
 		expect(pick?.headline).toMatch(/Loveland is your best bet/);
 	});
@@ -113,7 +113,7 @@ describe('Ski day in weekend mode', () => {
 		const v = best.vail?.ski;
 		expect(v?.thin).toBe(true);
 		expect(v?.parts.some((p) => p.label.startsWith('Thin cover') && p.inches < 0)).toBe(true);
-		expect(makePick(best, [vail, loveland], WED, 'weekend')?.best.resortId).toBe('vail');
+		expect(makePick(best, WED, 'weekend')?.best.resortId).toBe('vail');
 	});
 
 	it('leaves the next-3-days pick on powder alone', () => {
@@ -122,7 +122,7 @@ describe('Ski day in weekend mode', () => {
 			conds: { vail: cond(80), loveland: cond(10) }
 		});
 		// Deep base at Vail doesn't change the powder ranking: same snow, shorter drive wins.
-		expect(makePick(best, [vail, loveland], WED, 'soon')?.best.resortId).toBe('loveland');
+		expect(makePick(best, WED, 'soon')?.best.resortId).toBe('loveland');
 	});
 });
 

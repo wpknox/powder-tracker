@@ -12,7 +12,7 @@
 	const today = $derived(data.nowHour.slice(0, 10));
 	const pinned = $derived(data.resorts.filter((r) => r.pinned).length ? data.resorts.filter((r) => r.pinned) : data.resorts);
 	const pickFor = (w: PickWindow) =>
-		makePick(Object.fromEntries(pinned.map((r) => [r.id, (w === 'weekend' ? data.bestWeekend : data.best)[r.id] ?? null])), pinned, today, w);
+		makePick(Object.fromEntries(pinned.map((r) => [r.id, (w === 'weekend' ? data.bestWeekend : data.best)[r.id] ?? null])), today, w);
 	const soon = $derived(pickFor('soon'));
 	const weekend = $derived(pickFor('weekend'));
 	const top = $derived(

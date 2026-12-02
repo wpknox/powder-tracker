@@ -38,6 +38,15 @@ export function access(rawPath: string, method: string, role: Role): Decision {
 	return 'forbidden';
 }
 
+/**
+ * Where to go after signing in: a path on this site, else "/". Refuses "//host" and "/\\host",
+ * which browsers treat as another site.
+ */
+export function safeNext(next: string | null): string {
+	if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return '/';
+	return next;
+}
+
 /** Which role a submitted passcode unlocks. Codes that are unset or too short unlock nothing. */
 export function roleFor(entered: string, owner: string, viewer: string): Role {
 	const ok = (code: string) => code.length >= MIN_PASSCODE && entered === code;

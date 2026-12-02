@@ -53,7 +53,7 @@
 	});
 
 	const pick = $derived(
-		makePick(Object.fromEntries(visible.map((r) => [r.id, best[r.id] ?? null])), visible, today, when)
+		makePick(Object.fromEntries(visible.map((r) => [r.id, best[r.id] ?? null])), today, when)
 	);
 
 	onMount(() => {

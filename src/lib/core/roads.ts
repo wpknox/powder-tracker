@@ -210,6 +210,9 @@ export interface RouteIssue {
 	outbound: boolean;
 }
 
+/** Worst first: how events are ordered in lists and banners. */
+export const SEVERITY: Record<RoadKind, number> = { closure: 4, chain: 3, incident: 2, traction: 1, condition: 0 };
+
 /** Events on a drive's road segments, split by whether they affect the drive up or the drive home. */
 export function issuesOn(segs: RoadSeg[], events: RoadEvent[]): RouteIssue[] {
 	const out: RouteIssue[] = [];
@@ -223,8 +226,6 @@ export function issuesOn(segs: RoadSeg[], events: RoadEvent[]): RouteIssue[] {
 	}
 	return out.sort((a, b) => SEVERITY[b.event.kind] - SEVERITY[a.event.kind] || Number(b.outbound) - Number(a.outbound));
 }
-
-export const SEVERITY: Record<RoadKind, number> = { closure: 4, chain: 3, incident: 2, traction: 1, condition: 0 };
 
 /**
  * Minutes a live event adds to the drive up. Rough: a closure means waiting it out or a long
@@ -283,11 +284,6 @@ export interface RoadAlert {
 	resortId: string;
 }
 
-/**
- * Push for a closure or chain law on the way up to a pinned resort, on a morning you'd likely
- * drive: weekends and holidays, or a day you've saved a trip for, from 4 to 10 am. One push per
- * COtrip event (keyed by its id), so an event that drags on doesn't repeat.
- */
 /** Is this issue worth a push? Closures always; chain law only when no other route is clear. */
 function pushWorthy(i: RouteIssue, routes: RoadSeg[][], events: RoadEvent[]): boolean {
 	if (!i.outbound) return false;
@@ -296,6 +292,11 @@ function pushWorthy(i: RouteIssue, routes: RoadSeg[][], events: RoadEvent[]): bo
 	return routes.every((other) => issuesOn(other, events).some((j) => j.outbound && j.event.kind === 'chain'));
 }
 
+/**
+ * Push for a closure or chain law on the way up to a pinned resort, on a morning you'd likely
+ * drive: weekends and holidays, or a day you've saved a trip for, from 4 to 10 am. One push per
+ * COtrip event (keyed by its id), so an event that drags on doesn't repeat.
+ */
 export function roadAlerts(input: {
 	pinned: { id: string; name: string }[];
 	routes: (resortId: string) => RoadSeg[][];

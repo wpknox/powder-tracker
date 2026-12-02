@@ -12,8 +12,8 @@ export function moveItem<T>(list: T[], id: T, to: number): T[] {
 
 /**
  * One pointer-move step of a vertical drag. `dy` is how far the dragged row sits from its
- * resting slot. Each time it passes the midpoint of a neighbour the two swap, and the row's
- * resting slot shifts by the neighbour's height plus the gap, so `dy` shrinks by the same
+ * resting slot. Each time it passes the midpoint of a neighbor the two swap, and the row's
+ * resting slot shifts by the neighbor's height plus the gap, so `dy` shrinks by the same
  * amount and the row stays under the finger.
  */
 export function dragStep(

@@ -1,16 +1,12 @@
 import { env } from 'cloudflare:workers';
 import { MIN_PASSCODE, type Role } from '#lib/core/access.ts';
-import { friendCookie, friendIdFrom } from '#lib/core/friends.ts';
+import { friendCookie, friendIdFrom, sha256 } from '#lib/core/friends.ts';
 import { getFriendAuth, type Friend } from './db';
 
 export const AUTH_COOKIE = 'pt_auth';
 
 /** The cookie value for a role. It changes when that role's passcode changes, which signs everyone out. */
-export async function roleToken(role: 'owner' | 'viewer', passcode: string): Promise<string> {
-	const data = new TextEncoder().encode(`powder-tracker:${role}:${passcode}`);
-	const hash = await crypto.subtle.digest('SHA-256', data);
-	return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
+export const roleToken = (role: 'owner' | 'viewer', passcode: string): Promise<string> => sha256(`powder-tracker:${role}:${passcode}`);
 
 /** The owner's passcode (secret APP_PASSCODE). Required everywhere but localhost. */
 export const ownerCode = () => (env.APP_PASSCODE ?? '').trim();

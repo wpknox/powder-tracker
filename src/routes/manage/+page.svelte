@@ -125,6 +125,14 @@
 				if (result.type === 'success') after?.();
 			};
 		};
+	/** Like tracked(), but asks first; a "no" cancels the submit. */
+	const confirmed =
+		(question: string) =>
+		({ cancel }: { cancel: () => void }) => {
+			const ok = confirm(question);
+			if (!ok) cancel();
+			return ok ? tracked()() : undefined;
+		};
 </script>
 
 <svelte:head><title>Organize · Powder Tracker</title></svelte:head>
@@ -184,7 +192,7 @@
 			<button type="button" class="btn secondary small" onclick={() => (editing = null)}>Cancel</button>
 		</div>
 	</form>
-	<form method="POST" action="?/remove" use:enhance={(e) => { if (!confirm(`Remove ${r.name}? Its forecasts go with it.`)) { e.cancel(); return; } return tracked()(); }}>
+	<form method="POST" action="?/remove" use:enhance={confirmed(`Remove ${r.name}? Its forecasts go with it.`)}>
 		<input type="hidden" name="id" value={r.id} />
 		<button class="linkish">Remove {r.name}</button>
 	</form>
@@ -275,7 +283,7 @@
 					<span><b>{g.name}</b> <span class="muted small">· {data.resorts.filter((r) => r.groups.includes(g.id)).map((r) => r.name).join(', ') || 'empty'}</span></span>
 					<div class="row tools">
 						<button class="icon-btn" aria-label={`Rename ${g.name}`} onclick={() => (renaming = g.id)}>✎</button>
-						<form method="POST" action="?/deleteGroup" use:enhance={(e) => { if (!confirm(`Delete group ${g.name}?`)) { e.cancel(); return; } return tracked()(); }}>
+						<form method="POST" action="?/deleteGroup" use:enhance={confirmed(`Delete group ${g.name}?`)}>
 							<input type="hidden" name="id" value={g.id} />
 							<button class="icon-btn" aria-label={`Delete ${g.name}`}>✕</button>
 						</form>

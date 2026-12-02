@@ -230,7 +230,7 @@ describe('recommendation (doc worked example)', () => {
 			snowingNow: false
 		});
 		const best = bestPerResort([A, B], { a: mk(10), b: mk(7) }, settings, '2026-12-11T20:00');
-		const pick = makePick(best, [A, B], '2026-12-11')!;
+		const pick = makePick(best, '2026-12-11')!;
 		expect(pick.best.resortId).toBe('b');
 		expect(pick.whyNot?.score.resortId).toBe('a');
 		expect(pick.whyNot?.reason).toMatch(/tracked out/);
@@ -253,7 +253,7 @@ describe('recommendation (doc worked example)', () => {
 		};
 		expect(bestPerResort([B], { b: s }, settings, '2026-12-08T20:00')['b']?.date).toBe('2026-12-09');
 		expect(bestPerResort([B], { b: s }, settings, '2026-12-08T20:00', 'weekend')['b']?.date).toBe('2026-12-13');
-		const none = makePick(bestPerResort([B], { b: { ...s, days: days.map((d) => ({ ...d, overnight: 0, day: 0, onLo: 0, dayLo: 0 })) } }, settings, '2026-12-08T20:00', 'weekend'), [B], '2026-12-08', 'weekend');
+		const none = makePick(bestPerResort([B], { b: { ...s, days: days.map((d) => ({ ...d, overnight: 0, day: 0, onLo: 0, dayLo: 0 })) } }, settings, '2026-12-08T20:00', 'weekend'), '2026-12-08', 'weekend');
 		expect(none?.headline).toMatch(/weekend/);
 	});
 	it('totals the snow you would ski over the weekend', () => {
@@ -400,7 +400,7 @@ describe('reorder', () => {
 		expect(moveItem(['a', 'b', 'c'], 'a', 99)).toEqual(['b', 'c', 'a']);
 		expect(moveItem(['a', 'b'], 'z', 0)).toEqual(['a', 'b']);
 	});
-	it('swaps only past a neighbour midpoint and keeps the row under the finger', () => {
+	it('swaps only past a neighbor midpoint and keeps the row under the finger', () => {
 		expect(dragStep(['a', 'b', 'c', 'd'], 'a', 30, h, 8)).toEqual({ order: ['a', 'b', 'c', 'd'], dy: 30 });
 		expect(dragStep(['a', 'b', 'c', 'd'], 'a', 40, h, 8)).toEqual({ order: ['b', 'a', 'c', 'd'], dy: -28 });
 	});
