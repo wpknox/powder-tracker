@@ -82,7 +82,7 @@ build command **`npm run ci`**, deploy command `npx wrangler deploy`). By hand:
 npx wrangler login
 npx wrangler d1 create powder-tracker           # first time: paste the database_id into wrangler.jsonc
 npm run db:migrate:remote                       # after every pull that adds a file under migrations/
-npm run ci && npx wrangler deploy --config .svelte-kit/cloudflare/worker/wrangler.json
+npm run ci && npx wrangler deploy         # what Workers Builds runs
 ```
 
 (`npm run deploy` does the build and deploy in one step.) Then open the `*.workers.dev` URL on your phone and
