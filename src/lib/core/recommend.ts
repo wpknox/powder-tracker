@@ -1,5 +1,6 @@
 // "Where to go": powder per person, not raw inches. v1 = rules you can read.
 // Every pick explains itself, and every score shows its parts.
+import { accessPart, type Access } from './passes';
 import type { DaySummary, Range, Resort, Settings, Summary } from './types';
 import { dayName, dayType, fmtDrive, relDay, weekendDates, type DayType } from './time';
 
@@ -81,7 +82,9 @@ export function scoreDay(
 	day: DaySummary,
 	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'> & Partial<Pick<Settings, 'leaveResortAt'>>,
 	/** Live road events; only pass them when `day` is today. */
-	live?: RoadEvent[]
+	live?: RoadEvent[],
+	/** Lift-ticket or pass-day cost for this resort (passes.ts), if any. */
+	pass?: ScorePart | null
 ): DayScore {
 	const parts: ScorePart[] = [];
 	// 1. Snow value — leans on the low end of the range so an optimistic model
@@ -115,7 +118,8 @@ export function scoreDay(
 	const slow = drive.minutes - resort.drive_min >= 10 ? ` (usually ${fmtDrive(resort.drive_min)}${liveNote})` : '';
 	if (drivePenalty >= 0.1) parts.push({ label: `Drive ${fmtDrive(drive.minutes)}${slow}`, inches: round1(-drivePenalty) });
 
-	const effective = Math.max(0, afterCrowd - drivePenalty);
+	if (pass) parts.push(pass);
+	const effective = Math.max(0, afterCrowd - drivePenalty + (pass?.inches ?? 0));
 	return {
 		resortId: resort.id,
 		resortName: resort.name,
@@ -216,11 +220,18 @@ export function bestPerResort(
 	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'> & Partial<Pick<Settings, 'leaveResortAt'>>,
 	nowHour: string,
 	window: PickWindow = 'soon',
-	extra: { live?: RoadEvent[]; conds?: Record<string, ResortConditions> } = {}
+	extra: {
+		live?: RoadEvent[];
+		conds?: Record<string, ResortConditions>;
+		/** Pass access per resort (passes.ts accessFor); missing = no pass cost. */
+		access?: Record<string, Access | null>;
+		ticketIn?: number;
+		groupName?: (id: number) => string;
+	} = {}
 ): Record<string, DayScore | null> {
 	const out: Record<string, DayScore | null> = {};
 	const today = nowHour.slice(0, 10);
-	const { live, conds = {} } = extra;
+	const { live, conds = {}, access = {}, ticketIn = 4, groupName = String } = extra;
 	const med = medianDepth(Object.values(conds));
 	for (const r of resorts) {
 		const s = summaries[r.id];
@@ -229,10 +240,11 @@ export function bestPerResort(
 			continue;
 		}
 		const dates = DATES_FOR[window](nowHour, s.days);
+		const pass = accessPart(access[r.id], ticketIn, groupName);
 		const scores = s.days
 			.filter((d) => dates.includes(d.date))
 			.map((d) => {
-				const sc = scoreDay(r, d, settings, d.date === today ? live : undefined);
+				const sc = scoreDay(r, d, settings, d.date === today ? live : undefined, pass);
 				sc.ski = skiDay(sc, { today, days: s.days, cond: conds[r.id], medianDepth: med });
 				return sc;
 			});

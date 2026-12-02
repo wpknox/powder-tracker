@@ -164,6 +164,16 @@
 			</ul>
 		</details>
 		<details>
+			<summary>Does it know my pass?</summary>
+			<p>
+				Yes, once you set it up under “Your passes” on the {#if owner}<a href={resolve('/alerts')}>Alerts</a>{:else}Alerts{/if} tab. Each group from
+				Organize can be an unlimited pass or a pass with a number of days. Resorts on an unlimited pass cost nothing extra. A limited pass
+				shows “Epic · 2 left” and costs a little (so a tie goes to your unlimited pass); its days are counted from My days since August 1.
+				Anywhere else, or once the days are used, counts a lift ticket (4″ of snow by default), so it only wins on a clearly bigger day.
+				Friends with the viewer code see picks without your passes.
+			</p>
+		</details>
+		<details>
 			<summary>What's Ski day?</summary>
 			<p>
 				The powder score asks “is there fresh snow worth the drive?”. Ski day asks “where's the best skiing?”, so it always ranks every resort.

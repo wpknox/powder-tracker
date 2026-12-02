@@ -1,10 +1,11 @@
 import { fail } from '@sveltejs/kit';
-import { db, getKV, getSettings, setKV, setSettings } from '#lib/server/db.ts';
+import type { PassRule } from '#lib/core/passes.ts';
+import { db, getGroups, getKV, getSettings, setKV, setSettings } from '#lib/server/db.ts';
 import { sendNtfy } from '#lib/server/sources.ts';
 import { runStage } from '#lib/server/ingest.ts';
 
 export async function load({ url }) {
-	const [settings, history, origin] = await Promise.all([
+	const [settings, history, origin, groups] = await Promise.all([
 		getSettings(),
 		db().prepare('SELECT key, sent_at, title, body, ok FROM alerts_sent ORDER BY sent_at DESC LIMIT 30').all<{
 			key: string;
@@ -13,11 +14,12 @@ export async function load({ url }) {
 			body: string | null;
 			ok: number;
 		}>(),
-		getKV<string>('_origin')
+		getKV<string>('_origin'),
+		getGroups()
 	]);
 	// Remember the app's URL so cron-sent alerts can link back to it.
 	if (origin !== url.origin && !url.hostname.match(/^(localhost|127\.)/)) await setKV('_origin', url.origin);
-	return { settings, history: history.results };
+	return { settings, history: history.results, groups };
 }
 
 const num = (v: FormDataEntryValue | null, min: number, max: number, dflt: number) => {
@@ -32,7 +34,16 @@ export const actions = {
 		if (topic && !/^[A-Za-z0-9_-]{1,64}$/.test(topic)) return fail(400, { error: 'Topic: letters, numbers, - and _ only (max 64).' });
 		const server = String(f.get('ntfyServer') ?? '').trim() || 'https://ntfy.sh';
 		if (!/^https:\/\//.test(server)) return fail(400, { error: 'ntfy server must start with https://' });
+		// Passes: each group is "" (not a pass), "unlimited", or "days" with a day count.
+		const passes = (await getGroups()).flatMap((g): PassRule[] => {
+			const kind = String(f.get(`pass_${g.id}`) ?? '');
+			if (kind === 'unlimited') return [{ group: g.id, days: null }];
+			if (kind === 'days') return [{ group: g.id, days: Math.round(num(f.get(`passDays_${g.id}`), 1, 365, 3)) }];
+			return [];
+		});
 		await setSettings({
+			passes,
+			ticketIn: num(f.get('ticketIn'), 0, 30, 4),
 			ntfyTopic: topic,
 			ntfyServer: server,
 			alertsEnabled: f.get('alertsEnabled') === 'on',

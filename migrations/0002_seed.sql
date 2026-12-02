@@ -1,4 +1,4 @@
--- Starter resorts from the brainstorm doc. Elevations, drive times (from Uptown
+-- Starter resorts from the brainstorm doc. Elevations, drive times (from central Denver
 -- Denver), acreage and crowd draw are approximate; edit them in the app.
 -- SNOTEL triplets were checked against the NRCS AWDB station list.
 INSERT INTO resorts (id, name, region, lat, lon, base_ft, summit_ft, forecast_ft, snotel, drive_min, acres, crowd, pinned, sort_order, report_url, caic_url) VALUES

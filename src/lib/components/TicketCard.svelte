@@ -18,7 +18,8 @@
 		obs = null,
 		onpin,
 		weekend = null,
-		showSki = false
+		showSki = false,
+		pass = null
 	}: {
 		resort: Resort;
 		summary: (Pick<Summary, 'chairs' | 'next72'> & { weekendChairs?: NonNullable<Summary['weekendChairs']> | null }) | null;
@@ -29,6 +30,8 @@
 		weekend?: Range | null;
 		/** Weekend mode: show the Ski day rating next to the powder tier. */
 		showSki?: boolean;
+		/** Owner only: "Epic · 2 left" or "🎟 ticket" when the resort isn't on an unlimited pass. */
+		pass?: string | null;
 	} = $props();
 	const ski = $derived(showSki ? (best?.ski ?? null) : null);
 
@@ -56,7 +59,8 @@
 			best ? fmtDrive(best.drive.minutes) + via(best) : fmtDrive(resort.drive_min),
 			obs?.new24 && obs.new24 >= 1 ? `+${Math.round(obs.new24)}″ 24 h` : null,
 			best?.bluebird ? '☀️ bluebird' : null,
-			best ? windTag(best.gustMph) : null
+			best ? windTag(best.gustMph) : null,
+			pass
 		]
 			.filter(Boolean)
 			.join(' · ')

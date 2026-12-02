@@ -32,6 +32,12 @@ when a pull adds a migration.
     `customRoutes()` builds I-70-to-exit (Floyd always; tunnel west of exit 214; Vail Pass west of 190),
     I-70 + Berthoud, US 285, or Boulder Canyon. `routesFor(ref)` takes an id or `{ id, route }` everywhere
     (`planDrive`, `planHome`, `routeRoads`, road alerts). Seeded resorts keep their hand-built routes.
+14. **Pass-aware picks** (`src/lib/core/passes.ts`, tests): owner holds **Ikon + a 3-day Epic** pass. Settings
+    `passes` (group id → unlimited or N days) and `ticketIn` (default 4″) under "Your passes" on Alerts.
+    Unlimited: no cost; limited: −¼ ticket and a "Epic · 2 left" tag (days = distinct `ski_days` dates since
+    Aug 1 at that group's resorts, not counting resorts also on an unlimited pass); off-pass or used up: −ticket.
+    Owner only (viewers get no pass cost or tags). Also removed a Denver neighborhood from the default
+    `homeLabel` and a seed comment (it is still in git history).
 13. `.grid2` in `app.css` used `1fr 1fr`, so inputs overflowed the resort editor on a phone; now `minmax(0, 1fr)`.
 
 ## Session 4 (2026-12-02): what was built
@@ -95,7 +101,7 @@ Strava**; manual deploys are fine.
 2. `npx wrangler tail`: confirm `roads/0..3` and the forecast stages stay under the CPU limit, and that a road
    alert fires once on a real closure (check `alerts_sent` for `road:%`).
 3. Ideas not built: Kenosha wind, logging COtrip events to tune `drive.ts` (and the `PEAK_HOME` guesses),
-   pass-aware picks (needs: which passes the owner holds, blackout dates), friend accounts. Watch whether the
+   Epic/Ikon blackout dates (holiday weekends on limited passes), friend accounts. Watch whether the
    ratio suggestions look sane once real storms are logged (needs ~4 storms with SNOTEL new snow).
 
 ---

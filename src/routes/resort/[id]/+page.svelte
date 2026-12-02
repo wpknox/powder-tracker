@@ -40,7 +40,7 @@
 	const selDay = $derived(s?.days.find((d) => d.date === (selected ?? '')) ?? null);
 	const candidates = $derived(s ? candidateDates(data.nowHour, s.days) : []);
 	const dayScores = $derived(
-		s ? s.days.filter((d) => candidates.includes(d.date)).map((d) => scoreDay(r, d, { ...data.settings, arriveBy }, liveFor(d.date))) : []
+		s ? s.days.filter((d) => candidates.includes(d.date)).map((d) => scoreDay(r, d, { ...data.settings, arriveBy }, liveFor(d.date), data.pass)) : []
 	);
 	const best = $derived([...dayScores].sort((a, b) => b.effective - a.effective)[0] ?? null);
 	// When to leave, for each of the next 7 days (today only while there's still time to go).
@@ -100,7 +100,7 @@
 	// Ski day for the selected day, scored even outside the next-3-days window (weekends are further out).
 	const selSki = $derived.by(() => {
 		if (!s || !selDay) return null;
-		const powder = selScore ?? scoreDay(r, selDay, { ...data.settings, arriveBy }, liveFor(selDay.date));
+		const powder = selScore ?? scoreDay(r, selDay, { ...data.settings, arriveBy }, liveFor(selDay.date), data.pass);
 		return skiDay(powder, { today, days: s.days, cond: data.ski.cond, medianDepth: data.ski.medianDepth });
 	});
 	const modelLabel = (m: HourMode) => (m === 'blend' ? 'Blend' : MODEL_LABEL[m]);

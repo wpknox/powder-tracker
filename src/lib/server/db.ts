@@ -1,4 +1,5 @@
 // D1 access. The app only ever reads what the cron ingest wrote.
+import { accessFor, seasonStart, type Access, type PassRule } from '#lib/core/passes.ts';
 import { env } from 'cloudflare:workers';
 import type {
 	EnsembleBlob,
@@ -238,4 +239,33 @@ export async function getConditions(
 		};
 	}
 	return out;
+}
+
+/**
+ * Pass access per resort from the owner's pass settings, counting limited-pass days already logged
+ * this season (a day at a resort also on an unlimited pass doesn't spend a limited day).
+ */
+export async function getPassAccess(
+	resorts: Pick<Resort, 'id' | 'groups'>[],
+	passes: PassRule[],
+	today: string
+): Promise<Record<string, Access | null>> {
+	if (!passes.length) return {};
+	const limited = passes.filter((p) => p.days !== null).map((p) => p.group);
+	const unlimited = passes.filter((p) => p.days === null).map((p) => p.group);
+	const used: Record<number, number> = {};
+	if (limited.length) {
+		const q = (n: number) => Array.from({ length: n }, () => '?').join(', ');
+		const rows = await db()
+			.prepare(
+				`SELECT rg.group_id AS g, COUNT(DISTINCT sd.date) AS n FROM ski_days sd JOIN resort_groups rg ON rg.resort_id = sd.resort_id
+				 WHERE sd.date >= ? AND rg.group_id IN (${q(limited.length)})
+				 AND sd.resort_id NOT IN (SELECT resort_id FROM resort_groups WHERE group_id IN (${q(unlimited.length || 1)}))
+				 GROUP BY rg.group_id`
+			)
+			.bind(seasonStart(today), ...limited, ...(unlimited.length ? unlimited : [-1]))
+			.all<{ g: number; n: number }>();
+		for (const r of rows.results) used[r.g] = r.n;
+	}
+	return Object.fromEntries(resorts.map((r) => [r.id, accessFor(r.groups, passes, used)]));
 }

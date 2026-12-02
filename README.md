@@ -131,6 +131,6 @@ for `exceeded CPU`), Workers Paid ($5/mo) removes it.
 
 - Resort snow reports are **linked, not scraped** (owner's decision): each resort page links to the official report. Scrapers per resort would be too brittle.
 - Live lift waits, live I-70 travel times (COtrip's speed data isn't in the public feed), and
-  friends / pass-aware picks (open questions in the doc).
+  friend accounts (open questions in the doc).
 
 Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), NWS and NRCS SNOTEL. Road data: CDOT COtrip.

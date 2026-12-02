@@ -175,6 +175,10 @@ export interface Settings {
 	arriveBy: string;
 	/** When you usually leave the resort, local "HH:MM", for the drive home. */
 	leaveResortAt: string;
+	/** Your passes: Organize groups that are a pass, each unlimited (days null) or N days. Empty = ignore passes. */
+	passes: { group: number; days: number | null }[];
+	/** What a lift ticket costs you, in inches of snow (off-pass resorts are ranked lower by this). */
+	ticketIn: number;
 	ntfyTopic: string;
 	ntfyServer: string;
 	alertForecastIn: number;
@@ -185,10 +189,12 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-	homeLabel: 'Uptown',
+	homeLabel: 'Home',
 	inchesPerDriveHour: 2,
 	arriveBy: '08:30',
 	leaveResortAt: '15:30',
+	passes: [],
+	ticketIn: 4,
 	ntfyTopic: '',
 	ntfyServer: 'https://ntfy.sh',
 	alertForecastIn: 6,

@@ -174,6 +174,7 @@
 				obs={data.cards[r.id]?.obs ?? null}
 				best={best[r.id] ?? null}
 				showSki={when === 'weekend'}
+				pass={data.cards[r.id]?.pass ?? null}
 				weekend={when === 'weekend' ? (data.cards[r.id]?.weekendSnow ?? null) : null}
 				onpin={owner ? togglePin : undefined}
 			/>

@@ -1,5 +1,6 @@
 // Strava OAuth and sync. Needs STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET on the Worker (see README).
 // Tokens live in the settings table under `_strava`; only owner pages and the cron read them.
+import { seasonStart } from '#lib/core/passes.ts';
 import { env } from 'cloudflare:workers';
 import { db, getKV, getResorts, setKV } from './db';
 import { activityToDay, isSkiActivity, syncAfter, type StravaActivity } from '#lib/core/strava.ts';
@@ -85,10 +86,6 @@ export async function disconnectStrava(): Promise<void> {
 	await db().prepare('DELETE FROM settings WHERE key = ?').bind(KEY).run();
 }
 
-function seasonStart(today: string): string {
-	const y = Number(today.slice(0, 4));
-	return Number(today.slice(5, 7)) >= 8 ? `${y}-08-01` : `${y - 1}-08-01`;
-}
 
 /**
  * Pull ski activities since the last sync into ski_days. A day already logged by hand (GPX) for

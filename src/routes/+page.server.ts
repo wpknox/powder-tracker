@@ -1,14 +1,15 @@
 import { fail } from '@sveltejs/kit';
-import { db, getConditions, getGroups, getResorts, getRoadSnaps, getSettings, getStates } from '#lib/server/db.ts';
+import { db, getConditions, getGroups, getPassAccess, getResorts, getRoadSnaps, getSettings, getStates } from '#lib/server/db.ts';
 import { corridorIssues, liveEvents, roadsFetchedAt } from '#lib/core/roads.ts';
 import { bluebirdDates } from '#lib/core/mountain.ts';
 import { routeRoads } from '#lib/core/drive.ts';
+import { accessTag } from '#lib/core/passes.ts';
 import { bestPerResort, weekendDates, windowSnow } from '#lib/core/recommend.ts';
 import { nowLocalHour } from '#lib/core/time.ts';
 
 const HOME_TZ = 'America/Denver';
 
-export async function load() {
+export async function load({ locals }) {
 	const [resorts, groups, states, settings, roadSnaps] = await Promise.all([getResorts(), getGroups(), getStates(), getSettings(), getRoadSnaps()]);
 	const nowHour = nowLocalHour(HOME_TZ);
 	const summaries = Object.fromEntries(resorts.map((r) => [r.id, states[r.id]?.summary ?? null]));
@@ -17,8 +18,13 @@ export async function load() {
 	const byId = new Map(resorts.map((r) => [r.id, r]));
 	const segsFor = (id: string) => routeRoads(byId.get(id) ?? id);
 	const conds = await getConditions(resorts, states, nowHour.slice(0, 10));
-	const best = bestPerResort(resorts, summaries, settings, nowHour, 'soon', { live, conds });
-	const bestWeekend = bestPerResort(resorts, summaries, settings, nowHour, 'weekend', { live, conds });
+	// Passes are personal (they show days skied): only the owner's picks count them.
+	const owner = locals.role === 'owner';
+	const access = owner ? await getPassAccess(resorts, settings.passes, nowHour.slice(0, 10)) : {};
+	const groupName = (id: number) => groups.find((g) => g.id === id)?.name ?? 'pass';
+	const extra = { live, conds, access, ticketIn: settings.ticketIn, groupName };
+	const best = bestPerResort(resorts, summaries, settings, nowHour, 'soon', extra);
+	const bestWeekend = bestPerResort(resorts, summaries, settings, nowHour, 'weekend', extra);
 	// Bluebird: NWS says mostly clear on a day with fresh snow.
 	for (const r of resorts) {
 		const s = summaries[r.id];
@@ -46,7 +52,8 @@ export async function load() {
 						weekendSnow: s ? windowSnow(s.days, weekend) : null,
 						obs: o ? { new24: o.new24, new72: o.new72 } : null,
 						// Dump board: forecast snow over the next 7 days.
-						next7: s ? Math.round(s.days.slice(0, 7).reduce((a, d) => a + d.snow, 0) * 10) / 10 : null
+						next7: s ? Math.round(s.days.slice(0, 7).reduce((a, d) => a + d.snow, 0) * 10) / 10 : null,
+						pass: accessTag(access[r.id], groupName)
 					}
 				];
 			})

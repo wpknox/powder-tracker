@@ -1,8 +1,9 @@
 import { error, fail } from '@sveltejs/kit';
-import { db, getConditions, getGroups, getResort, getResorts, getRoadSnaps, getSettings, getState, getStates, latestForecast } from '#lib/server/db.ts';
+import { db, getConditions, getGroups, getPassAccess, getResort, getResorts, getRoadSnaps, getSettings, getState, getStates, latestForecast } from '#lib/server/db.ts';
 import { medianDepth } from '#lib/core/skiday.ts';
 import { issuesOn, liveEvents, roadsFetchedAt } from '#lib/core/roads.ts';
 import { routeRoads } from '#lib/core/drive.ts';
+import { accessPart } from '#lib/core/passes.ts';
 import { buildHours, type HourMode } from '#lib/core/snow.ts';
 import { addDays, nowLocalHour } from '#lib/core/time.ts';
 import type { Hour, ModelKey } from '#lib/core/types.ts';
@@ -46,6 +47,9 @@ export async function load({ params, locals }) {
 	const roadIssues = issuesOn(routeRoads(resort), liveEvents(roadSnaps, Date.now()));
 	const nowHour = nowLocalHour(resort.tz);
 	const today = nowHour.slice(0, 10);
+	// Pass cost for this resort; personal, so owner only.
+	const access = locals.role === 'owner' ? ((await getPassAccess([resort], settings.passes, today))[resort.id] ?? null) : null;
+	const pass = accessPart(access, settings.ticketIn, (id) => groups.find((g) => g.id === id)?.name ?? 'pass');
 
 	// Hourly next 72 h and daily totals per model, for the comparison toggle.
 	const modes: HourMode[] = ['blend', ...((blob ? Object.keys(blob.models) : []) as ModelKey[])];
@@ -98,6 +102,7 @@ export async function load({ params, locals }) {
 		// Saved notes are personal: viewers never receive them.
 		saved: locals.role !== 'owner' ? [] : saved.results as { id: number; kind: string; title: string | null; note: string | null; start_date: string | null; end_date: string | null; created_at: string }[],
 		ensembleAt: state.summary?.ensembleAt ?? null,
+		pass,
 		ski: { cond: conds[resort.id] ?? null, medianDepth: medianDepth(Object.values(conds)) },
 		roads: { fetchedAt: roadsFetchedAt(roadSnaps), issues: roadIssues, routed: routeRoads(resort).length > 0 }
 	};

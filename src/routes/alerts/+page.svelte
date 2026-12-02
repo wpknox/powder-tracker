@@ -13,6 +13,12 @@
 	}
 	const s = $derived(data.settings);
 	const subscribeUrl = $derived(topic ? `${s.ntfyServer.replace(/\/$/, '')}/${topic}` : '');
+	/** "" (not a pass), "unlimited" or "days" for a group's select. */
+	function passKind(group: number): string {
+		const rule = data.settings.passes.find((p) => p.group === group);
+		if (!rule) return '';
+		return rule.days === null ? 'unlimited' : 'days';
+	}
 </script>
 
 <svelte:head><title>Alerts · Powder Tracker</title></svelte:head>
@@ -67,6 +73,26 @@
 				<label class="field">Leave the resort<input type="time" name="leaveResortAt" value={s.leaveResortAt} step="300" /></label>
 			</div>
 			<p class="muted small">Each resort shows when to leave to arrive by this time, and when you'd get home leaving at the second, with traffic for that day. Normal drive times per resort are on the Organize page.</p>
+		</div>
+
+		<div class="card stack">
+			<h2 class="display">Your passes</h2>
+			<p class="muted small">Your groups from Organize. Resorts on an unlimited pass cost nothing extra; a limited pass spends a day (counted from My days this season); anywhere else costs a lift ticket, so it only wins on a bigger day.</p>
+			{#each data.groups as g (g.id)}
+				{@const kind = passKind(g.id)}
+				{@const rule = s.passes.find((p) => p.group === g.id)}
+				<div class="grid2">
+					<label class="field">{g.name}
+						<select name="pass_{g.id}" value={kind}>
+							<option value="">Not my pass</option>
+							<option value="unlimited">Unlimited</option>
+							<option value="days">Limited days</option>
+						</select>
+					</label>
+					<label class="field">Days on it<input type="number" name="passDays_{g.id}" min="1" max="365" value={rule?.days ?? ''} inputmode="numeric" /></label>
+				</div>
+			{/each}
+			<label class="field">A lift ticket is worth (in of snow)<input type="number" name="ticketIn" min="0" max="30" step="0.5" value={s.ticketIn} /></label>
 		</div>
 
 		<button class="btn accent">Save settings</button>
