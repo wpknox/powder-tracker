@@ -1,0 +1,65 @@
+import { fail } from '@sveltejs/kit';
+import { db, getGroups, getResorts, getSettings, getStates } from '#lib/server/db.ts';
+import { bestPerResort, weekendDates, windowSnow } from '#lib/core/recommend.ts';
+import { nowLocalHour } from '#lib/core/time.ts';
+
+const HOME_TZ = 'America/Denver';
+
+export async function load() {
+	const [resorts, groups, states, settings] = await Promise.all([getResorts(), getGroups(), getStates(), getSettings()]);
+	const nowHour = nowLocalHour(HOME_TZ);
+	const summaries = Object.fromEntries(resorts.map((r) => [r.id, states[r.id]?.summary ?? null]));
+	const best = bestPerResort(resorts, summaries, settings, nowHour);
+	const bestWeekend = bestPerResort(resorts, summaries, settings, nowHour, 'weekend');
+	const anyDays = Object.values(summaries).find((s) => s?.days.length)?.days ?? [];
+	const weekend = weekendDates(nowHour, anyDays);
+	const fetched = Object.values(summaries)
+		.map((s) => s?.fetchedAt)
+		.filter((x): x is string => !!x)
+		.sort();
+	return {
+		resorts,
+		groups,
+		// Only what the cards need; the detail page loads the full forecast.
+		cards: Object.fromEntries(
+			resorts.map((r) => {
+				const s = summaries[r.id];
+				const o = states[r.id]?.obs;
+				return [
+					r.id,
+					{
+						summary: s ? { chairs: s.chairs, weekendChairs: s.weekendChairs ?? null, next72: s.next72, next48: s.next48, snowingNow: s.snowingNow } : null,
+						weekendSnow: s ? windowSnow(s.days, weekend) : null,
+						obs: o ? { new24: o.new24 } : null
+					}
+				];
+			})
+		),
+		best,
+		bestWeekend,
+		weekend,
+		nowHour,
+		oldestFetch: fetched[0] ?? null,
+		newestFetch: fetched[fetched.length - 1] ?? null,
+		hasData: fetched.length > 0
+	};
+}
+
+export const actions = {
+	pin: async ({ request }) => {
+		const f = await request.formData();
+		const id = String(f.get('id') ?? '');
+		const pinned = f.get('pinned') === '1';
+		if (!id) return fail(400, { error: 'Missing resort' });
+		if (pinned) {
+			// New pins go to the bottom of the pinned list.
+			await db()
+				.prepare('UPDATE resorts SET pinned = 1, sort_order = (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM resorts WHERE pinned = 1) WHERE id = ?')
+				.bind(id)
+				.run();
+		} else {
+			await db().prepare('UPDATE resorts SET pinned = 0 WHERE id = ?').bind(id).run();
+		}
+		return { ok: true };
+	}
+};

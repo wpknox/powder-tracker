@@ -1,0 +1,170 @@
+// When to leave: a rules model of ski-morning traffic, so each resort gets "leave by 6:55" for an
+// arrive-by time, and the score uses the predicted drive instead of a fixed one.
+// The delay numbers are estimates from CDOT's published weekend patterns (docs/research/drive-times.md),
+// not measurements: Floyd Hill peaks on weekend mornings, the tunnel a little later, snow slows the passes.
+import { dayType, type DayType } from './time';
+
+export type ChokeId = 'canyon' | 'floyd' | 'tunnel' | 'vailpass' | 'berthoud' | 'rabbitears' | 'kenosha' | 'hoosier';
+
+interface RouteSpec {
+	name: string;
+	/** Extra free-flow minutes over the resort's normal drive (its usual route). */
+	extra: number;
+	/** Where along the free-flow drive (0–1) you reach each choke point. */
+	chokes: { id: ChokeId; at: number }[];
+}
+
+const I70 = 'I-70';
+const VIA_285 = 'US-285';
+
+/** Routes for the seeded resorts. Custom resorts get a plain drive with no choke points. */
+export const ROUTES: Record<string, RouteSpec[]> = {
+	eldora: [{ name: 'Boulder Canyon', extra: 0, chokes: [{ id: 'canyon', at: 0.6 }] }],
+	winterpark: [{ name: 'I-70 + Berthoud', extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'berthoud', at: 0.75 }] }],
+	loveland: [{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.4 }] }],
+	abasin: [{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'tunnel', at: 0.75 }] }],
+	keystone: [
+		{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'tunnel', at: 0.7 }] },
+		{ name: VIA_285, extra: 50, chokes: [{ id: 'kenosha', at: 0.4 }, { id: 'hoosier', at: 0.7 }] }
+	],
+	breck: [
+		{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'tunnel', at: 0.6 }] },
+		{ name: VIA_285, extra: 35, chokes: [{ id: 'kenosha', at: 0.45 }, { id: 'hoosier', at: 0.8 }] }
+	],
+	copper: [
+		{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'tunnel', at: 0.6 }] },
+		{ name: VIA_285, extra: 45, chokes: [{ id: 'kenosha', at: 0.4 }, { id: 'hoosier', at: 0.7 }] }
+	],
+	vail: [{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.2 }, { id: 'tunnel', at: 0.45 }, { id: 'vailpass', at: 0.8 }] }],
+	steamboat: [{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.15 }, { id: 'tunnel', at: 0.35 }, { id: 'rabbitears', at: 0.85 }] }]
+};
+
+/** Traffic delay (min) on a busy January weekend morning, by the hour you reach the choke point. */
+const PEAK: Partial<Record<ChokeId, Record<number, number>>> = {
+	floyd: { 5: 0, 6: 5, 7: 15, 8: 25, 9: 25, 10: 15, 11: 8, 12: 0 },
+	tunnel: { 6: 0, 7: 5, 8: 10, 9: 10, 10: 5, 11: 0 },
+	kenosha: { 6: 0, 7: 3, 8: 5, 9: 5, 10: 3, 11: 0 }
+};
+
+/** How much of the snow-on-the-road slowdown each choke point gets (passes get all of it). */
+const ROAD: Record<ChokeId, number> = { canyon: 0.6, floyd: 0.4, tunnel: 1, vailpass: 1, berthoud: 1, rabbitears: 1, kenosha: 0.8, hoosier: 1 };
+
+const DAY: Record<DayType, number> = { holiday: 1.3, weekend: 1, shoulder: 0.3, midweek: 0.1 };
+// Jan–Feb weekends are the worst (CDOT); early and late season are lighter.
+const MONTH = [1.1, 1.2, 1.0, 0.5, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.5, 0.8];
+
+/** Linear interpolation over an hour → minutes table, at a minute of the day. */
+function curve(table: Record<number, number>, minute: number): number {
+	const h = Math.floor(minute / 60);
+	const f = (minute % 60) / 60;
+	const a = table[h] ?? 0;
+	const b = table[h + 1] ?? 0;
+	return a + (b - a) * f;
+}
+
+/** Minutes lost to snow on the road at a pass, from the overnight snow forecast. */
+export function roadSnowDelay(overnightIn: number): number {
+	if (overnightIn >= 10) return 20;
+	if (overnightIn >= 6) return 12;
+	if (overnightIn >= 2) return 5;
+	return 0;
+}
+
+export interface Conditions {
+	date: string;
+	/** Overnight snow at the resort, a stand-in for snow on its passes. */
+	overnightIn: number;
+}
+
+function trafficScale(c: Conditions): number {
+	const month = Number(c.date.slice(5, 7)) - 1;
+	const storm = 1 + 0.6 * Math.min(1, c.overnightIn / 10); // powder days pull more cars
+	return DAY[dayType(c.date)] * MONTH[month] * storm;
+}
+
+/** Drive minutes on a route when leaving at `depart` (minutes after midnight). */
+export function driveMinutes(base: number, route: RouteSpec, depart: number, c: Conditions): number {
+	const free = base + route.extra;
+	const scale = trafficScale(c);
+	const road = roadSnowDelay(c.overnightIn);
+	let total = free;
+	for (const k of route.chokes) {
+		const reach = depart + k.at * free;
+		const peak = PEAK[k.id];
+		if (peak) total += curve(peak, reach) * scale;
+		total += road * ROAD[k.id];
+	}
+	return Math.round(total);
+}
+
+export interface DrivePlan {
+	route: string;
+	/** Latest departure that arrives by the target, minutes after midnight. */
+	leave: number;
+	minutes: number;
+	/** Free-flow drive on this route. */
+	normal: number;
+	/** Leaving up to an hour earlier that saves 15+ min in the car. */
+	early: { leave: number; minutes: number } | null;
+	/** The other route, when there is one. */
+	alt: { route: string; leave: number; minutes: number } | null;
+}
+
+const STEP = 5;
+const EARLY_MAX = 60;
+
+function planRoute(base: number, route: RouteSpec, arriveBy: number, c: Conditions) {
+	const free = base + route.extra;
+	// Walk back from the free-flow departure until the drive fits.
+	let leave = arriveBy - free;
+	let minutes = driveMinutes(base, route, leave, c);
+	for (let d = leave; d >= arriveBy - free - 240; d -= STEP) {
+		const m = driveMinutes(base, route, d, c);
+		if (d + m <= arriveBy) {
+			leave = d;
+			minutes = m;
+			break;
+		}
+	}
+	// Would leaving up to an hour earlier save 15+ min in the car? Take the latest such departure,
+	// so the alarm goes off no earlier than it has to. (Not first chair: no 5 am alarms.)
+	let early: DrivePlan['early'] = null;
+	for (let d = leave - STEP; d >= leave - EARLY_MAX; d -= STEP) {
+		const m = driveMinutes(base, route, d, c);
+		if (m <= minutes - 15) {
+			early = { leave: d, minutes: m };
+			break;
+		}
+	}
+	return { route: route.name, leave, minutes, normal: free, early };
+}
+
+/** "6:55 am" for minutes after midnight; `short` drops "am" (morning is implied on a card). */
+export function fmtClock(min: number, short = false): string {
+	const m = ((Math.round(min) % 1440) + 1440) % 1440;
+	const h = Math.floor(m / 60);
+	const h12 = h % 12 || 12;
+	const hm = `${h12}:${String(m % 60).padStart(2, '0')}`;
+	return short && h < 12 ? hm : `${hm}${h < 12 ? ' am' : ' pm'}`;
+}
+
+export const parseClock = (hhmm: string): number => {
+	const [h, m] = hhmm.split(':').map(Number);
+	return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : 8 * 60 + 30;
+};
+
+/**
+ * When to leave for a resort on a given day to arrive by `arriveBy` ("09:30").
+ * With two routes it takes the one with less time in the car, but prefers US-285 when it's
+ * within 10 minutes: a moving road beats a parking lot.
+ */
+export function planDrive(resortId: string, baseMin: number, c: Conditions, arriveBy: string): DrivePlan {
+	const target = parseClock(arriveBy);
+	const routes = ROUTES[resortId] ?? [{ name: '', extra: 0, chokes: [] }];
+	const plans = routes.map((r) => planRoute(baseMin, r, target, c));
+	const main = plans[0];
+	const other = plans[1];
+	const pick = other && other.minutes <= main.minutes + 10 ? other : main;
+	const rest = pick === main ? other : main;
+	return { ...pick, alt: rest ? { route: rest.route, leave: rest.leave, minutes: rest.minutes } : null };
+}

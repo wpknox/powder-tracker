@@ -1,0 +1,18 @@
+node_modules
+.svelte-kit
+.wrangler
+/build
+.DS_Store
+.playwright-mcp
+
+# Secrets: never commit. Production secrets go in `wrangler secret put`.
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+*.pem
+*.key
+
+# npm only (see CLAUDE.md); pnpm leftovers stay out
+pnpm-lock.yaml
+pnpm-workspace.yaml

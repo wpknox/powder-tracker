@@ -1,0 +1,52 @@
+# Powder Tracker
+
+Personal, phone-first powder forecast PWA for Colorado resorts. SvelteKit 3 on one Cloudflare Worker + D1.
+User-facing overview, forecast method and deploy steps: `README.md`. **Current status and next steps: `HANDOFF.md`. Read it first when resuming work.**
+
+## Source of truth for intent
+
+The build follows two claude.ai artifacts; on any question of product direction, they win:
+- Brainstorm doc "Powder Tracker — DIY OpenSnow Brainstorm": https://claude.ai/artifact/XpTqKdLMtx1hxFhbWaK2gp (read-only; read with the docs connector).
+- Design "Powder Tracker — Visual Directions" (artifact slug `2c44940b-365e-4ce4-844d-201de2f75c58`). Direction **D** (lift ticket + chairlift + snow stake) is the one built.
+
+The owner wants it easy to use one-handed on a phone: pin resorts, organize them, save things to check later.
+
+## Verify every change
+
+```sh
+npm run check   # svelte-check, must be 0 errors
+npm test        # vitest, src/lib/core/core.test.ts
+```
+UI changes: screenshot at 390×844 with Playwright, saving under `.playwright-mcp/` (other paths are refused).
+
+## Layout
+
+- `src/lib/core/`: pure forecast, scoring, alert, SNOTEL and GPX logic. Change behaviour here, with tests.
+- `src/lib/server/`: D1 access (`db.ts`), external APIs (`sources.ts`), staged ingest (`ingest.ts`), passcode (`auth.ts`).
+- `src/routes/`: pages; each `+page.server.ts` reads D1 only and never calls external APIs, except the form actions on `/manage` and `/alerts`.
+
+## Gotchas (SvelteKit 3 / Vite 8 / adapter-cloudflare 9)
+
+- There is no `svelte.config.js`. Kit config goes in `sveltekit({ adapter })` in `vite.config.ts`.
+- `$lib` is gone. Import with the package.json subpath `#lib/...` and an **explicit `.ts`** extension (`'#lib/core/snow.ts'`).
+- `Handle` comes from `@sveltejs/kit/hooks`. The service worker uses `$app/manifest` (`immutable`, `assets`) and `$app/env` (`version`).
+- `tsconfig.json` must extend `$app/tsconfig`, keep `$app/types` in `types`, and exclude `src/service-worker.ts`.
+- Bindings: `import { env } from 'cloudflare:workers'`; types live in `Cloudflare.Env` in `src/app.d.ts`.
+- Use **npm only**. A `pnpm install` on top of the npm tree symlinks Kit, Vite then loads two copies of Kit's client, and `invalidateAll`/`deserialize` silently do nothing or throw ("parse before init_transport"). Fix: `rm -rf node_modules && npm ci`.
+- New deps with install scripts are blocked by npm `allowScripts`: run `npm approve-scripts <pkg>` then `npm rebuild`.
+
+## Cron and the CPU budget
+
+- The adapter has no `scheduled()`. `scripts/add-cron.mjs` runs after `vite build`, writes a wrapper `entry.js` that POSTs to `/api/cron` with a per-isolate token, and repoints the generated wrangler config's `main`. The POST carries an `origin` header so SvelteKit's CSRF check passes; keep it.
+- Local cron test: `npm run preview`, then `curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"`. The old `/__scheduled` path 404s.
+- The free plan allows 10 ms CPU per invocation, so ingest is split into 12 five-minute slots (`STAGES` in `ingest.ts`), each doing one small job over a third of the resorts. Put new background work in its own slot or batch.
+
+## Forecast-data facts the code depends on
+
+- `gfs_seamless` is HRRR for the first ~48 h, so GFS gets no consensus vote while HRRR covers a window.
+- ECMWF on Open-Meteo has no freezing level; GFS's is borrowed.
+- Open-Meteo snowfall uses a flat 7:1 ratio; `snow.ts` re-derives snow from precip with a temperature-based ratio × the resort's `ratio_adj`.
+
+## Privacy
+
+External requests carry no personal details. The NWS User-Agent stays the generic `powder-tracker (personal snow forecast app)`.

@@ -1,0 +1,233 @@
+// "Where to go": powder per person, not raw inches. v1 = rules you can read.
+// Every pick explains itself, and every score shows its parts.
+import type { DaySummary, Range, Resort, Settings, Summary } from './types';
+import { dayName, dayType, fmtDrive, relDay, weekendDates, type DayType } from './time';
+
+export { weekendDates };
+import { round1 } from './snow';
+import { fmtClock, planDrive, type DrivePlan } from './drive';
+
+export interface ScorePart {
+	label: string;
+	inches: number; // signed contribution, inches of "effective powder"
+}
+
+export interface DayScore {
+	resortId: string;
+	resortName: string;
+	date: string;
+	/** Raw headline snow for first chair (overnight + day). */
+	rawIn: number;
+	overnight: number;
+	/** Effective inches after low-end, quality, crowds and drive. */
+	effective: number;
+	score: number; // 0–100
+	parts: ScorePart[];
+	crowdPct: number; // how much of the snow the crowd eats, 0–1
+	dayType: DayType;
+	/** When to leave to arrive by the owner's time, with predicted traffic. */
+	drive: DrivePlan;
+}
+
+export type Tier = 'go' | 'good' | 'skip';
+
+export const TIER_LABEL: Record<Tier, string> = { go: 'Go', good: 'Worth it', skip: 'Skip' };
+
+export function tierFor(score: number): Tier {
+	if (score >= 50) return 'go';
+	if (score >= 25) return 'good';
+	return 'skip';
+}
+
+const DAY_FACTOR: Record<DayType, number> = { holiday: 1, weekend: 1, shoulder: 0.6, midweek: 0.3 };
+
+/** Diminishing returns: 2″→6″ matters more than 10″→14″. */
+export const scoreFromInches = (p: number) => Math.round(100 * (1 - Math.exp(-Math.max(0, p) / 6)));
+
+export function scoreDay(
+	resort: Pick<Resort, 'id' | 'name' | 'drive_min' | 'crowd' | 'acres'>,
+	day: DaySummary,
+	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'>
+): DayScore {
+	const parts: ScorePart[] = [];
+	// 1. Snow value — leans on the low end of the range so an optimistic model
+	// can't oversell a day: halfway between the low end and the headline.
+	const conservative = (mid: number, lo: number | null) => (lo === null ? mid * 0.7 : (Math.min(lo, mid) + mid) / 2);
+	const onLo = conservative(day.overnight, day.onLo);
+	const dayLo = conservative(day.day, day.dayLo);
+	parts.push({ label: 'Overnight (conservative)', inches: round1(onLo) });
+	if (dayLo >= 0.1) parts.push({ label: 'Daytime refill (half credit)', inches: round1(dayLo * 0.5) });
+	const base = onLo + dayLo * 0.5;
+
+	let quality = 1;
+	if (day.snowTempF !== null && day.snowTempF < 20 && base >= 1) {
+		quality *= 1.1;
+		parts.push({ label: `Cold, light snow (${day.snowTempF}°F)`, inches: round1(base * 0.1) });
+	}
+	if (day.gustMph !== null && day.gustMph >= 45) {
+		const f = day.gustMph >= 60 ? 0.65 : 0.85;
+		parts.push({ label: `Wind gusts ${day.gustMph} mph`, inches: round1(-base * quality * (1 - f)) });
+		quality *= f;
+	}
+	if (day.rainRisk) {
+		parts.push({ label: 'Rain risk at the base', inches: round1(-base * quality * 0.4) });
+		quality *= 0.6;
+	}
+	const snow = base * quality;
+
+	// 2. Crowd discount — closest resorts on weekends with a big storm get tracked out.
+	const dt = dayType(day.date);
+	const stormDraw = Math.min(1, snow / 8);
+	const sizeFactor = Math.min(1, Math.max(0.4, 1.25 - resort.acres / 4000));
+	const crowdPct = 0.6 * resort.crowd * DAY_FACTOR[dt] * stormDraw * sizeFactor;
+	if (crowdPct >= 0.02) {
+		const why = dt === 'midweek' ? 'midweek' : dt === 'holiday' ? 'holiday' : dayName(day.date);
+		parts.push({ label: `Crowds (${why}${resort.crowd >= 0.75 ? ', close to Denver' : ''})`, inches: round1(-snow * crowdPct) });
+	}
+	const afterCrowd = snow * (1 - crowdPct);
+
+	// 3. Drive cost, using the predicted drive for this day (traffic + snow on the road). First hour is free.
+	const drive = planDrive(resort.id, resort.drive_min, { date: day.date, overnightIn: day.overnight }, settings.arriveBy);
+	const driveH = drive.minutes / 60;
+	const drivePenalty = Math.max(0, driveH - 1) * settings.inchesPerDriveHour;
+	const slow = drive.minutes - resort.drive_min >= 10 ? ` (usually ${fmtDrive(resort.drive_min)})` : '';
+	if (drivePenalty >= 0.1) parts.push({ label: `Drive ${fmtDrive(drive.minutes)}${slow}`, inches: round1(-drivePenalty) });
+
+	const effective = Math.max(0, afterCrowd - drivePenalty);
+	return {
+		resortId: resort.id,
+		resortName: resort.name,
+		date: day.date,
+		rawIn: round1(day.overnight + day.day),
+		overnight: day.overnight,
+		effective: round1(effective),
+		score: scoreFromInches(effective),
+		parts,
+		crowdPct,
+		dayType: dt,
+		drive
+	};
+}
+
+export interface PowderPick {
+	best: DayScore;
+	runnerUp: DayScore | null;
+	/** Resort with the most raw snow, if it isn't the pick: "Why not X?" */
+	whyNot: { score: DayScore; reason: string } | null;
+	headline: string;
+	chips: string[];
+	/** "Leave earlier and save 40 min" or "Take 285", when either applies. */
+	driveTip: string | null;
+}
+
+/** One line of drive advice for a plan, or null when there's nothing to add. */
+export function driveTip(d: DrivePlan): string | null {
+	const tips: string[] = [];
+	if (d.route === 'US-285' && d.alt) {
+		tips.push(
+			d.alt.minutes > d.minutes
+				? `Take 285: ${fmtDrive(d.minutes)} vs ${fmtDrive(d.alt.minutes)} on I-70.`
+				: `Take 285: about the same time as I-70 (${fmtDrive(d.alt.minutes)}), and it keeps moving.`
+		);
+	}
+	if (d.early) tips.push(`Leave at ${fmtClock(d.early.leave)} and it's ${fmtDrive(d.early.minutes)} in the car instead of ${fmtDrive(d.minutes)}.`);
+	return tips.join(' ') || null;
+}
+
+/** Days worth considering: today until ~10 am, then the next two days. */
+export function candidateDates(nowHour: string, days: DaySummary[]): string[] {
+	const today = nowHour.slice(0, 10);
+	const hour = Number(nowHour.slice(11, 13));
+	return days
+		.map((d) => d.date)
+		.filter((d, i) => (d === today ? hour < 10 : true) && i < 4)
+		.slice(0, 3);
+}
+
+/** Which days a pick looks at: the next three, or the coming weekend. */
+export type PickWindow = 'soon' | 'weekend';
+
+/**
+ * Snow you'd ski over `dates`: each day's overnight (4 pm the day before to 6 am) plus its
+ * daytime (6 am to 4 pm), so Sat + Sun runs Friday 4 pm to Sunday 4 pm. The range adds the
+ * per-window ranges, which makes it a little wider than a true joint range.
+ */
+export function windowSnow(days: DaySummary[], dates: string[]): Range | null {
+	const ds = days.filter((d) => dates.includes(d.date));
+	if (!ds.length) return null;
+	const sum = (f: (d: DaySummary) => number) => round1(ds.reduce((a, d) => a + f(d), 0));
+	return {
+		mid: sum((d) => d.overnight + d.day),
+		lo: sum((d) => (d.onLo ?? d.overnight) + (d.dayLo ?? d.day)),
+		hi: sum((d) => (d.onHi ?? d.overnight) + (d.dayHi ?? d.day))
+	};
+}
+
+export const DATES_FOR: Record<PickWindow, (nowHour: string, days: DaySummary[]) => string[]> = {
+	soon: candidateDates,
+	weekend: weekendDates
+};
+
+export function bestPerResort(
+	resorts: Pick<Resort, 'id' | 'name' | 'drive_min' | 'crowd' | 'acres'>[],
+	summaries: Record<string, Summary | null>,
+	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'>,
+	nowHour: string,
+	window: PickWindow = 'soon'
+): Record<string, DayScore | null> {
+	const out: Record<string, DayScore | null> = {};
+	for (const r of resorts) {
+		const s = summaries[r.id];
+		if (!s) {
+			out[r.id] = null;
+			continue;
+		}
+		const dates = DATES_FOR[window](nowHour, s.days);
+		const scores = s.days.filter((d) => dates.includes(d.date)).map((d) => scoreDay(r, d, settings));
+		out[r.id] = scores.sort((a, b) => b.effective - a.effective || b.rawIn - a.rawIn)[0] ?? null;
+	}
+	return out;
+}
+
+function biggestPenalty(s: DayScore): ScorePart | null {
+	const neg = s.parts.filter((p) => p.inches < 0).sort((a, b) => a.inches - b.inches);
+	return neg[0] ?? null;
+}
+
+export function makePick(
+	best: Record<string, DayScore | null>,
+	resorts: Pick<Resort, 'id' | 'drive_min'>[],
+	today: string,
+	window: PickWindow = 'soon'
+): PowderPick | null {
+	const all = Object.values(best).filter((x): x is DayScore => !!x);
+	if (!all.length) return null;
+	const ranked = [...all].sort((a, b) => b.effective - a.effective || b.rawIn - a.rawIn);
+	const top = ranked[0];
+	const runnerUp = ranked[1] ?? null;
+	const mostSnow = [...all].sort((a, b) => b.rawIn - a.rawIn)[0];
+	let whyNot: PowderPick['whyNot'] = null;
+	if (mostSnow.resortId !== top.resortId && mostSnow.rawIn >= top.rawIn + 1) {
+		const pen = biggestPenalty(mostSnow);
+		let reason = `More snow (${Math.round(mostSnow.rawIn)}″)`;
+		if (pen?.label.startsWith('Crowds')) reason += `, but it's ${mostSnow.dayType === 'midweek' ? 'busy' : relDay(mostSnow.date, today)} and close to Denver, so it'll be tracked out by 10 am.`;
+		else if (pen?.label.startsWith('Drive')) reason += `, but the ${pen.label.toLowerCase()} costs more than the extra snow.`;
+		else if (pen) reason += `, but ${pen.label.toLowerCase()}.`;
+		else reason += `, but less of it will be left by the time you get there.`;
+		whyNot = { score: mostSnow, reason };
+	}
+	const chips: string[] = [];
+	if (top.overnight >= 0.5) chips.push(`${Math.round(top.overnight)}″ overnight`);
+	chips.push(top.crowdPct < 0.12 ? 'Lighter crowds' : top.crowdPct < 0.3 ? 'Some crowds' : 'Busy');
+	chips.push(`Leave ${fmtClock(top.drive.leave)}`, `${fmtDrive(top.drive.minutes)} drive${top.drive.route === 'US-285' ? ' via 285' : ''}`);
+	const when = relDay(top.date, today);
+	const headline =
+		top.score >= 25
+			? `${when === 'Today' ? 'Today' : when}: ${top.resortName} first chair.`
+			: top.rawIn >= 1
+				? `Small refresh at best. ${top.resortName} ${when.toLowerCase() === 'today' ? 'today' : when} if you're itching.`
+				: window === 'weekend'
+					? 'No real snow for the weekend yet. Wax your skis.'
+					: 'No real snow in the next three days. Wax your skis.';
+	return { best: top, runnerUp, whyNot, headline, chips, driveTip: driveTip(top.drive) };
+}

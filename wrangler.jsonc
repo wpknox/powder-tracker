@@ -1,0 +1,18 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "powder-tracker",
+	"compatibility_date": "2026-11-20",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": { "enabled": true },
+	// One cron, every 5 minutes. Each run does one small stage of the ingest
+	// (see src/lib/server/ingest.ts) so it stays inside the free plan's 10 ms CPU.
+	"triggers": { "crons": ["*/5 * * * *"] },
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "powder-tracker",
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "migrations"
+		}
+	]
+}

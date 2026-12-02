@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { fmtClock, parseClock, planDrive, roadSnowDelay } from './drive';
+import { driveTip } from './recommend';
+
+const TUE = '2027-01-12';
+const SAT = '2027-01-16';
+const MLK = '2027-01-18';
+
+describe('when to leave', () => {
+	it('formats and parses clock times', () => {
+		expect(fmtClock(6 * 60 + 5)).toBe('6:05 am');
+		expect(fmtClock(12 * 60 + 30)).toBe('12:30 pm');
+		expect(parseClock('09:30')).toBe(570);
+		expect(parseClock('junk')).toBe(510); // falls back to 8:30
+	});
+	it('a quiet Tuesday is close to the normal drive', () => {
+		const p = planDrive('abasin', 85, { date: TUE, overnightIn: 0 }, '09:30');
+		expect(p.minutes).toBeLessThanOrEqual(90);
+		expect(p.leave + p.minutes).toBeLessThanOrEqual(570);
+		expect(p.early).toBeNull();
+	});
+	it('always arrives by the target', () => {
+		for (const [id, base] of [['abasin', 85], ['winterpark', 95], ['breck', 110], ['vail', 120], ['custom-x', 140]] as const) {
+			for (const date of [TUE, SAT, MLK]) {
+				for (const snow of [0, 4, 12]) {
+					const p = planDrive(id, base, { date, overnightIn: snow }, '09:30');
+					expect(p.leave + p.minutes).toBeLessThanOrEqual(570);
+					expect(p.leave + p.minutes).toBeGreaterThan(570 - 10);
+				}
+			}
+		}
+	});
+	it('weekends, powder and holidays each make it worse', () => {
+		const m = (date: string, snow: number) => planDrive('abasin', 85, { date, overnightIn: snow }, '09:30').minutes;
+		expect(m(SAT, 0)).toBeGreaterThan(m(TUE, 0) + 15);
+		expect(m(SAT, 8)).toBeGreaterThan(m(SAT, 0));
+		expect(m(MLK, 8)).toBeGreaterThan(m(SAT, 8));
+	});
+	it('skipping the tunnel pays off on a busy Saturday', () => {
+		const extra = (id: string, base: number) => planDrive(id, base, { date: SAT, overnightIn: 8 }, '09:30').minutes - base;
+		expect(extra('eldora', 60)).toBeLessThan(extra('winterpark', 95));
+		expect(extra('winterpark', 95)).toBeLessThan(extra('abasin', 85));
+	});
+	it('offers leaving earlier, but never more than an hour earlier', () => {
+		const p = planDrive('abasin', 85, { date: SAT, overnightIn: 8 }, '09:30');
+		expect(p.early).not.toBeNull();
+		expect(p.leave - p.early!.leave).toBeLessThanOrEqual(60);
+		expect(p.minutes - p.early!.minutes).toBeGreaterThanOrEqual(15);
+		expect(driveTip(p)).toMatch(/^Leave at \d/);
+	});
+	it('takes 285 to Breck when I-70 is jammed, and I-70 on a quiet day', () => {
+		expect(planDrive('breck', 110, { date: TUE, overnightIn: 0 }, '09:30').route).toBe('I-70');
+		const sat = planDrive('breck', 110, { date: MLK, overnightIn: 8 }, '09:30');
+		expect(sat.route).toBe('US-285');
+		expect(sat.alt?.route).toBe('I-70');
+		expect(driveTip(sat)).toMatch(/^Take 285/);
+	});
+	it('slows passes by overnight snow', () => {
+		expect([0, 3, 7, 12].map(roadSnowDelay)).toEqual([0, 5, 12, 20]);
+	});
+});
