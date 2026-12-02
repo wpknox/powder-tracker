@@ -11,7 +11,7 @@
 		{
 			"binding": "DB",
 			"database_name": "powder-tracker",
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			"database_id": "ad8c13c2-4fef-4c86-a7f3-8e61c38b3220",
 			"migrations_dir": "migrations"
 		}
 	]
