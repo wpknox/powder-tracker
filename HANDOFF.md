@@ -1,21 +1,64 @@
-# Handoff — 2026-12-01 (end of session 2)
+# Handoff — 2026-12-02 (end of session 3)
 
 ## Status
 
-v1 plus this session's additions work locally and are verified, and the code is on GitHub (public). It is
-**not deployed yet**. Deploying is the next job: the owner can't use it on their phone until it's online.
-Deploy decisions are made (Workers + Cloudflare Access + passcode); the owner is still choosing a passcode.
+**Live** at https://powder-tracker.misty-cell-863d.workers.dev, behind the owner passcode, and in use on
+the owner's phone. Code: public repo https://github.com/wpknox/powder-tracker, branch `main`.
 
-Verified at the end of this session:
-- `npm run check`: 0 errors. `npm test`: 49 tests pass (`core.test.ts`, `drive.test.ts`, `access.test.ts`).
-- `npm run build` succeeds and the cron wrapper is applied.
-- Every UI change was exercised in the browser at 390×844, including touch drag (CDP touch events).
-- Earlier, in session 1: every ingest stage runs OK against the live APIs, and the scheduled handler fires under `wrangler dev`.
+Verified at the end of session 3:
+- `npm run ci` passes (type check 0 errors, lint clean, 50 tests, build + cron wrapper).
+- Live: strangers are redirected to `/login`, `/api/*` answers 401, and wrong passcodes are slowed. Cron
+  writes within a minute of a deploy: forecasts, ensembles and SNOTEL are all filling in.
+- The live version is `a30cbdd8` (a manual `npm run deploy` at 02:40 UTC Dec 2), which is the lint-cleanup
+  code. Later commits change only docs and `package.json` scripts.
 
-Not exercised yet: adding a custom resort through `/manage` search (the
-`nearestSnotel()` lookup is untested), deleting saved items or days, and alert rules firing on real data.
+**Unconfirmed: auto-deploy from GitHub.** The owner linked the Worker to the repo and says it "seems to be
+doing alright", but at the end of the session neither of the last two pushes (`cb0c7dd`, `d523b60`) had a
+Cloudflare check run on GitHub or a new deployment in `npx wrangler deployments list`. camp-finder's commits
+do show a "Cloudflare Pages" check, so the GitHub app works for that repo. **First job next session**: see
+"Next session" below.
 
-## Done this session (2026-12-01)
+Not exercised yet: adding a custom resort through `/manage` search (the `nearestSnotel()` lookup is untested),
+deleting saved items or days, alert rules firing on real data, and the viewer (friend) passcode on the live
+site (it was tested locally only).
+
+## Session 3 summary (2026-12-01 → 02)
+
+- Git repo + public GitHub repo; first push only after a scan for secrets.
+- Access control: owner and viewer roles (`src/lib/core/access.ts`), fail-closed without a passcode,
+  security headers. See "Repo and access control".
+- Deployed to Workers + D1; passcodes set via `wrangler secret bulk .dev.vars`.
+- Cloudflare Access tried, then dropped: passcode only (owner's decision).
+- ESLint + SonarJS added: 76 problems → 0 (see "Lint / SonarQube cleanup").
+- `npm run ci` added for Cloudflare's build command; CLAUDE.md documents push-to-deploy.
+
+## Next session
+
+1. **Confirm auto-deploy.** `gh api repos/wpknox/powder-tracker/commits/$(git rev-parse HEAD)/check-runs` and
+   `npx wrangler deployments list`. If nothing is building, the owner checks:
+   - GitHub → Settings → Applications → Cloudflare Workers and Pages → Repository access includes
+     powder-tracker.
+   - Cloudflare → powder-tracker → Settings → Build: repo `wpknox/powder-tracker`, branch `main`, build
+     command **`npm run ci`**, deploy command `npx wrangler deploy`, root `/`.
+   Then push a trivial commit and confirm a deployment with Source = Workers Builds and that cron writes
+   continue (`resort_state.updated_at` advancing). A build that skips `npm run build` drops the cron
+   wrapper, and forecast updates stop silently.
+2. **Health check after a day live.** `npx wrangler tail` for a few slots: look for `exceeded CPU` or failing
+   stages. In D1, check that `forecast_daily` gets rows after 6–8 am Denver time and that `obs_daily` grows.
+   If the owner has set alerts, check `alerts_sent`.
+3. **Owner setup on the phone** (if not done): pins, groups, arrival time, ntfy topic + Send test. The remote
+   DB started empty.
+4. **Small fixes:**
+   - `/help` links to Organize and Alerts show to viewers and lead to a 403; hide them for viewers.
+   - `/favicon.ico` isn't a static file, so it 403s or redirects; add one or a redirect.
+   - README: replace the Access text in Deploy with passcode + `secret bulk` + push-to-deploy, and refresh
+     "What it does" / "Not built yet" (Forecast toggle, When to leave, FAQ, link-out snow reports).
+5. **Then the owner's feature list** in "After deploy: the owner's priorities", starting with **Scoring v2**
+   (weekend picks; confirm the open questions with the owner first), then the "Snow report ↗" button, then
+   Strava sync (ask whether they use Strava).
+6. When wrangler ships a release that fixes the `ws` audit warnings (dev only), update it.
+
+## Session 2 work (2026-12-01)
 
 - **Broken dev install fixed.** A `pnpm install` on top of the npm tree made Vite load two copies of Kit's client,
   so `invalidateAll` did nothing and `deserialize` threw: nothing updated until a refresh. Reinstalled with
@@ -126,11 +169,7 @@ Done:
 
 Still to do:
 1. ~~Cloudflare Access~~: dropped; see Decisions. Passcode only.
-2. After an hour, check that ensembles and SNOTEL have filled in (`ensemble_runs`, `obs_daily`), and run
-   `npx wrangler tail` to look for `exceeded CPU`.
-3. Owner: sign in on the phone, Add to Home Screen, then set the arrival time, pins, groups and the ntfy topic
-   (the remote DB starts empty).
-4. Update README's Deploy section: mention Access and `secret bulk`.
+2. Ensembles and SNOTEL filled in within the first hour (verified). The rest moved to "Next session".
 
 ## After deploy: the owner's priorities
 
@@ -178,20 +217,18 @@ Still to do:
 
 ## Loose ends
 
-- **At the end of this session `api.open-meteo.com` (the main forecast API) timed out from this machine, while
-  `ensemble-api.open-meteo.com` answered in 0.6 s.** The forecast stages fail with `fetch failed` until it's back.
-  It isn't caused by the code. Re-check with `curl -m 15 https://api.open-meteo.com/` before deploying; if it
-  persists, look at Open-Meteo's status and the `getJson` timeout in `sources.ts`.
+- `api.open-meteo.com` times out from the dev machine (since session 2) but works from Cloudflare, so the
+  live cron is fine. Local Refresh fails for the forecast stages; that's a local network issue.
 - The dev server logs `TSCONFIG_ERROR: Failed to load tsconfig '$app/tsconfig'` during Vite's dependency scan
   and skips pre-bundling. The app works; worth a look if dev startup gets slow.
 
-- The local D1 (`.wrangler/state`) holds test data: a Loveland snapshot and trip watch, a Nov 28 Loveland ski
+- The local D1 test data is under the **old placeholder id** (`00000000-…`): see CLAUDE.md for how to view
+  it. The local D1 (`.wrangler/state`) holds test data: a Loveland snapshot and trip watch, a Nov 28 Loveland ski
   day, pins in the owner's order (Winter Park, Copper, Breck, Steamboat, Vail, A-Basin), Ikon / Epic / Day trips
   groups, arrival 08:30, and ntfy topic `powder-b4pdfgujuzes`. It doesn't affect the remote DB. To reset:
   delete `.wrangler/state` and run `npm run db:migrate:local`.
-- A dev server may still be running on :5173 (started in the background this session).
+- Nothing is left running: dev servers and log tails were stopped at the end of session 3.
 - When forecasts look wrong, check the snow ratio table and `rangeFor` consensus in `src/lib/core/snow.ts`
   first, then the scoring weights in `src/lib/core/recommend.ts`. When drive times look wrong, check
   `drive.ts`. All of these thresholds are rules of thumb not yet tuned against real outcomes.
-- The README's "What it does" table and "Not built yet" list predate this session. Update them when deploying
-  (Forecast toggle, When to leave, FAQ, the decision to link out to snow reports).
+- README refresh: see "Next session", step 4.
