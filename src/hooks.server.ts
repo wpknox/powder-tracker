@@ -1,20 +1,39 @@
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
-import { AUTH_COOKIE, passcode, passcodeToken } from '#lib/server/auth.ts';
-
-const OPEN = ['/login', '/manifest.webmanifest', '/api/cron'];
+import { access } from '#lib/core/access.ts';
+import { AUTH_COOKIE, isLocalHost, ownerCode, ownerCodeOk, roleFromCookie } from '#lib/server/auth.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
-	const code = passcode();
-	event.locals.authed = !code;
-	if (code) {
-		const cookie = event.cookies.get(AUTH_COOKIE);
-		event.locals.authed = !!cookie && cookie === (await passcodeToken(code));
-		const path = event.url.pathname;
-		if (!event.locals.authed && !OPEN.some((p) => path === p || path.startsWith(p + '/'))) {
-			if (path.startsWith('/api/')) return new Response('Unauthorized', { status: 401 });
-			redirect(303, `/login?next=${encodeURIComponent(path + event.url.search)}`);
-		}
+	const path = event.url.pathname;
+
+	if (!ownerCode() && isLocalHost(event.url.hostname)) {
+		// Local dev without a passcode: open, as the owner.
+		event.locals.role = 'owner';
+	} else if (!ownerCodeOk() && path !== '/api/cron') {
+		// Deployed without a (long enough) passcode: fail closed rather than serve your data to anyone.
+		return new Response(
+			'Powder Tracker is locked: set a passcode of 12+ characters with `npx wrangler secret put APP_PASSCODE`.',
+			{ status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } }
+		);
+	} else {
+		event.locals.role = await roleFromCookie(event.cookies.get(AUTH_COOKIE));
 	}
-	return resolve(event);
+
+	switch (access(path, event.request.method, event.locals.role)) {
+		case 'login':
+			redirect(303, `/login?next=${encodeURIComponent(path + event.url.search)}`);
+		case 'unauthorized':
+			return new Response('Unauthorized', { status: 401 });
+		case 'forbidden':
+			if (path.startsWith('/api/') || event.request.method !== 'GET') return new Response('Forbidden', { status: 403 });
+			error(403, 'This page is only for the owner.');
+	}
+
+	const response = await resolve(event);
+	// Private app: keep it out of search engines and other sites' frames.
+	response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+	response.headers.set('X-Frame-Options', 'DENY');
+	response.headers.set('Referrer-Policy', 'same-origin');
+	response.headers.set('X-Content-Type-Options', 'nosniff');
+	return response;
 };

@@ -80,6 +80,8 @@
 		else delete override[id];
 	}
 
+	const owner = $derived(data.role === 'owner');
+
 	const stale = $derived(
 		data.newestFetch ? Date.now() - Date.parse(data.newestFetch) > 3 * 3600_000 : false
 	);
@@ -100,7 +102,7 @@
 			<span class="eyebrow">
 				{shortDate(today)}{#if data.newestFetch}&ensp;·&ensp;updated {ago(data.newestFetch)}{/if}
 			</span>
-			<RefreshButton compact />
+			{#if owner}<RefreshButton compact />{/if}
 		</div>
 		<h1>Powder Report</h1>
 		{#if pick}
@@ -112,12 +114,12 @@
 		<div class="card welcome">
 			<h2 class="display">First run</h2>
 			<p>Pulling forecasts from Open-Meteo (HRRR, ECMWF, GFS), ensemble ranges, NWS and SNOTEL. This takes about 20 seconds; after that a cron keeps it fresh every hour.</p>
-			<RefreshButton auto label="Fetch forecasts" />
+			{#if owner}<RefreshButton auto label="Fetch forecasts" />{/if}
 		</div>
 	{:else if stale}
 		<div class="card stale" role="status">
 			<span>Forecast data is {ago(data.newestFetch!)} old.</span>
-			<RefreshButton label="Refresh" />
+			{#if owner}<RefreshButton label="Refresh" />{/if}
 		</div>
 	{/if}
 
@@ -160,7 +162,7 @@
 				obs={data.cards[r.id]?.obs ?? null}
 				best={best[r.id] ?? null}
 				weekend={when === 'weekend' ? (data.cards[r.id]?.weekendSnow ?? null) : null}
-				onpin={togglePin}
+				onpin={owner ? togglePin : undefined}
 			/>
 		{:else}
 			<div class="card empty">
@@ -181,7 +183,7 @@
 	</div>
 
 	<div class="manage">
-		<a class="btn secondary small" href="/manage">Organize resorts</a>
+		{#if owner}<a class="btn secondary small" href="/manage">Organize resorts</a>{/if}
 		<a class="btn secondary small" href="/help">How it works</a>
 	</div>
 

@@ -76,6 +76,7 @@
 				<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
 				Forecast
 			</a>
+			{#if data.role === 'owner'}
 			<form
 				method="POST"
 				action="?/pin"
@@ -92,6 +93,7 @@
 					{isPinned ? '★ Pinned' : '☆ Pin'}
 				</button>
 			</form>
+			{/if}
 		</div>
 		<h1>{r.name}</h1>
 		<span class="meta">
@@ -302,6 +304,7 @@
 		{/if}
 	</div>
 
+	{#if data.role === 'owner'}
 	<h2 class="section-title">Save &amp; plan</h2>
 	<div class="card stack">
 		{#if form?.saved === 'snapshot'}<p class="ok" role="status">Forecast saved. Find it under Saved.</p>{/if}
@@ -354,6 +357,7 @@
 				<a class="chip" href="/manage">+ Manage</a>
 			</div>
 		</form>
+	{/if}
 	{/if}
 
 	<h2 class="section-title">Links</h2>

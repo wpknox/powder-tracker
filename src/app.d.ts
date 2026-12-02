@@ -3,7 +3,7 @@ declare global {
 	namespace App {
 		// interface Error {}
 		interface Locals {
-			authed: boolean;
+			role: import('#lib/core/access.ts').Role;
 		}
 		// interface PageData {}
 		// interface PageState {}
@@ -12,8 +12,10 @@ declare global {
 	namespace Cloudflare {
 		interface Env {
 			DB: D1Database;
-			/** Optional: set with `wrangler secret put APP_PASSCODE` to require a passcode. */
+			/** Owner passcode, 12+ characters. Required when deployed: without it the app refuses to serve. */
 			APP_PASSCODE?: string;
+			/** Optional read-only passcode for friends, 12+ characters. */
+			VIEWER_PASSCODE?: string;
 		}
 	}
 	// eslint-disable-next-line no-var

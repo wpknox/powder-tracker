@@ -77,12 +77,23 @@ npm run deploy
 
 Then open the `*.workers.dev` URL on your phone and **Add to Home Screen** (Safari: Share → Add to Home Screen).
 
-**Keep it private.** Either put the URL behind **Cloudflare Access** (Zero Trust → Access → Applications →
-add the workers.dev hostname, allow your email), or set a passcode:
+**Set a passcode before first use.** Deployed without one, the app refuses to serve anything (it runs open
+only on localhost). Passcodes must be 12+ characters; the login slows down after a wrong guess.
 
 ```sh
-npx wrangler secret put APP_PASSCODE
+npx wrangler secret put APP_PASSCODE      # you: full access
+npx wrangler secret put VIEWER_PASSCODE   # optional, for friends: read-only
 ```
+
+| | Owner (`APP_PASSCODE`) | Viewer (`VIEWER_PASSCODE`) |
+|---|---|---|
+| Forecast, resort pages, Snow obs, FAQ | ✓ | ✓ |
+| Pin, organize, Refresh, save, groups | ✓ | – |
+| Saved, My days, Alerts (ntfy topic, arrival time) | ✓ | hidden, 403 |
+
+Changing a passcode signs out everyone who used it. Secrets live only in Cloudflare (`wrangler secret`),
+never in the repo; for local testing put them in `.dev.vars`, which git ignores. Each copy of this app is
+one person's: someone who wants their own deploys it to their own Cloudflare account and database.
 
 ## Costs and limits
 

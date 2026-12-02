@@ -11,7 +11,7 @@ Verified at the end of this session:
 - Every UI change was exercised in the browser at 390×844, including touch drag (CDP touch events).
 - Earlier, in session 1: every ingest stage runs OK against the live APIs, and the scheduled handler fires under `wrangler dev`.
 
-Not exercised yet: `/login` (passcode gate), adding a custom resort through `/manage` search (the
+Not exercised yet: adding a custom resort through `/manage` search (the
 `nearestSnotel()` lookup is untested), deleting saved items or days, and alert rules firing on real data.
 
 ## Done this session (2026-12-01)
@@ -51,6 +51,14 @@ Not exercised yet: `/login` (passcode gate), adding a custom resort through `/ma
 - **Research:** `docs/research/drive-times.md` covers I-70 patterns, the 285 alternative, data sources (CDOT
   COtrip, Google/TomTom/Mapbox routing) and a privacy note: send a public origin, never the owner's home.
 
+## Access control (added end of session 2)
+
+Repo is public on GitHub (`wpknox/powder-tracker`). Owner and read-only viewer passcodes, fail-closed when
+deployed without `APP_PASSCODE`, viewers get no personal pages or edit controls, 1.5 s delay on wrong codes,
+noindex/robots + frame headers. Verified over HTTP on the wrangler build for stranger/viewer/owner and the
+locked state; screenshots `.playwright-mcp/viewer-*.png`. Per-friend accounts with invite codes (own pins and
+settings) were discussed and deferred until after deploy.
+
 ## Next: deploy (do this first)
 
 1. The owner runs `! npx wrangler login` (needs a browser).
@@ -58,9 +66,8 @@ Not exercised yet: `/login` (passcode gate), adding a custom resort through `/ma
    currently the placeholder `00000000-0000-0000-0000-000000000000`.
 3. `npm run db:migrate:remote`
 4. `npm run deploy`. Note the `*.workers.dev` URL.
-5. Make it private. Ask the owner which they want:
-   - a passcode: `npx wrangler secret put APP_PASSCODE`
-   - Cloudflare Access on the workers.dev hostname.
+5. **Before opening the URL**, set `npx wrangler secret put APP_PASSCODE` (12+ chars). Until then the app
+   answers 503 "locked" (cron still runs). Optionally `VIEWER_PASSCODE` for friends (read-only).
 6. On the deployed site, run **Refresh** once from the Forecast tab. Then watch `npx wrangler tail` through a
    full hour of cron slots for `exceeded CPU` or failing stages.
 7. Owner: open the URL in Safari → Share → Add to Home Screen. On the Alerts tab, check the arrival time (8:30),

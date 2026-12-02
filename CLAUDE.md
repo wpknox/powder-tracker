@@ -22,7 +22,7 @@ UI changes: screenshot at 390×844 with Playwright, saving under `.playwright-mc
 ## Layout
 
 - `src/lib/core/`: pure forecast, scoring, alert, SNOTEL and GPX logic. Change behaviour here, with tests.
-- `src/lib/server/`: D1 access (`db.ts`), external APIs (`sources.ts`), staged ingest (`ingest.ts`), passcode (`auth.ts`).
+- `src/lib/server/`: D1 access (`db.ts`), external APIs (`sources.ts`), staged ingest (`ingest.ts`), passcodes (`auth.ts`).
 - `src/routes/`: pages; each `+page.server.ts` reads D1 only and never calls external APIs, except the form actions on `/manage` and `/alerts`.
 
 ## Gotchas (SvelteKit 3 / Vite 8 / adapter-cloudflare 9)
@@ -48,5 +48,10 @@ UI changes: screenshot at 390×844 with Playwright, saving under `.playwright-mc
 - Open-Meteo snowfall uses a flat 7:1 ratio; `snow.ts` re-derives snow from precip with a temperature-based ratio × the resort's `ratio_adj`.
 
 ## Privacy
+
+The repo is public; each deploy is one owner's. Access rules live in `src/lib/core/access.ts` (tested):
+owner (`APP_PASSCODE`) does everything; viewer (`VIEWER_PASSCODE`) may only GET `/`, `/resort`, `/obs`, `/help`.
+**A new route is owner-only until added to `VIEWER` there; a new personal field must not reach viewer pages**
+(see how the resort page drops `saved` for viewers). Deployed with no passcode, the app fails closed (503).
 
 External requests carry no personal details. The NWS User-Agent stays the generic `powder-tracker (personal snow forecast app)`.

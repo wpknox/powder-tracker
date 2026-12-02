@@ -4,7 +4,7 @@ import { buildHours, type HourMode } from '#lib/core/snow.ts';
 import { addDays, nowLocalHour } from '#lib/core/time.ts';
 import type { ModelKey } from '#lib/core/types.ts';
 
-export async function load({ params }) {
+export async function load({ params, locals }) {
 	const resort = await getResort(params.id);
 	if (!resort) error(404, 'Resort not found');
 	const [state, blob, groups, settings] = await Promise.all([getState(resort.id), latestForecast(resort.id), getGroups(), getSettings()]);
@@ -69,7 +69,8 @@ export async function load({ params }) {
 		settings: { inchesPerDriveHour: settings.inchesPerDriveHour, arriveBy: settings.arriveBy },
 		nowHour,
 		vsReality,
-		saved: saved.results as { id: number; kind: string; title: string | null; note: string | null; start_date: string | null; end_date: string | null; created_at: string }[],
+		// Saved notes are personal: viewers never receive them.
+		saved: locals.role !== 'owner' ? [] : saved.results as { id: number; kind: string; title: string | null; note: string | null; start_date: string | null; end_date: string | null; created_at: string }[],
 		ensembleAt: state.summary?.ensembleAt ?? null
 	};
 }

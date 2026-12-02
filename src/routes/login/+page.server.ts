@@ -1,16 +1,22 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { AUTH_COOKIE, passcode, passcodeToken } from '#lib/server/auth.ts';
+import { roleFor } from '#lib/core/access.ts';
+import { AUTH_COOKIE, ownerCode, roleToken, viewerCode } from '#lib/server/auth.ts';
 
-export function load() {
-	if (!passcode()) redirect(303, '/');
+export function load({ locals }) {
+	if (locals.role !== 'none') redirect(303, '/');
 }
 
 export const actions = {
 	default: async ({ request, cookies, url }) => {
-		const code = passcode();
 		const f = await request.formData();
-		if (!code || String(f.get('passcode') ?? '') !== code) return fail(401, { error: 'Wrong passcode' });
-		cookies.set(AUTH_COOKIE, await passcodeToken(code), {
+		const entered = String(f.get('passcode') ?? '').trim();
+		const role = roleFor(entered, ownerCode(), viewerCode());
+		if (role === 'none') {
+			// Slow down guessing. This is wall time, not CPU, so it's free on Workers.
+			await new Promise((r) => setTimeout(r, 1500));
+			return fail(401, { error: 'Wrong passcode' });
+		}
+		cookies.set(AUTH_COOKIE, await roleToken(role, entered), {
 			path: '/',
 			httpOnly: true,
 			secure: url.protocol === 'https:',

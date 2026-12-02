@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { access, roleFor, routePath } from './access';
+
+describe('access', () => {
+	it('lets anyone reach the login page and cron hook', () => {
+		expect(access('/login', 'POST', 'none')).toBe('allow');
+		expect(access('/api/cron', 'POST', 'none')).toBe('allow');
+		expect(access('/manifest.webmanifest', 'GET', 'none')).toBe('allow');
+	});
+	it('sends strangers to login, and refuses them the API', () => {
+		expect(access('/', 'GET', 'none')).toBe('login');
+		expect(access('/alerts', 'GET', 'none')).toBe('login');
+		expect(access('/api/refresh', 'POST', 'none')).toBe('unauthorized');
+		expect(access('/loginx', 'GET', 'none')).toBe('login');
+	});
+	it('lets the owner do everything', () => {
+		for (const p of ['/', '/alerts', '/manage', '/days', '/saved', '/api/refresh'])
+			expect(access(p, 'POST', 'owner')).toBe('allow');
+	});
+	it('lets a viewer read forecasts only', () => {
+		for (const p of ['/', '/__data.json', '/resort/vail', '/resort/vail/__data.json', '/obs', '/help'])
+			expect(access(p, 'GET', 'viewer')).toBe('allow');
+	});
+	it('keeps viewers out of personal pages and away from changes', () => {
+		for (const p of ['/alerts', '/days', '/saved', '/manage', '/alerts/__data.json', '/api/refresh'])
+			expect(access(p, 'GET', 'viewer')).toBe('forbidden');
+		expect(access('/', 'POST', 'viewer')).toBe('forbidden'); // ?/pin
+		expect(access('/resort/vail', 'POST', 'viewer')).toBe('forbidden');
+		expect(access('/api/refresh', 'POST', 'viewer')).toBe('forbidden');
+		expect(access('/resortx', 'GET', 'viewer')).toBe('forbidden');
+	});
+	it('normalizes data requests', () => {
+		expect(routePath('/__data.json')).toBe('/');
+		expect(routePath('/obs/__data.json')).toBe('/obs');
+	});
+});
+
+describe('roleFor', () => {
+	const OWNER = 'correct-horse-battery';
+	const VIEW = 'friends-of-powder';
+	it('matches the owner and viewer codes', () => {
+		expect(roleFor(OWNER, OWNER, VIEW)).toBe('owner');
+		expect(roleFor(VIEW, OWNER, VIEW)).toBe('viewer');
+		expect(roleFor('nope-nope-nope', OWNER, VIEW)).toBe('none');
+	});
+	it('refuses unset or short codes', () => {
+		expect(roleFor('', '', '')).toBe('none');
+		expect(roleFor('short', 'short', '')).toBe('none');
+		expect(roleFor(OWNER, OWNER, '')).toBe('owner');
+	});
+	it('a viewer code equal to the owner code grants owner, never less', () => {
+		expect(roleFor(OWNER, OWNER, OWNER)).toBe('owner');
+	});
+});
