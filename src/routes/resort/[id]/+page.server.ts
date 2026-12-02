@@ -43,7 +43,7 @@ export async function load({ params, locals }) {
 	const [allResorts, allStates] = await Promise.all([getResorts(), getStates()]);
 	const conds = await getConditions(allResorts, allStates, nowLocalHour(resort.tz).slice(0, 10));
 	// Live road events on any of this resort's routes; the page applies them to today's drive.
-	const roadIssues = issuesOn(routeRoads(resort.id), liveEvents(roadSnaps, Date.now()));
+	const roadIssues = issuesOn(routeRoads(resort), liveEvents(roadSnaps, Date.now()));
 	const nowHour = nowLocalHour(resort.tz);
 	const today = nowHour.slice(0, 10);
 
@@ -99,7 +99,7 @@ export async function load({ params, locals }) {
 		saved: locals.role !== 'owner' ? [] : saved.results as { id: number; kind: string; title: string | null; note: string | null; start_date: string | null; end_date: string | null; created_at: string }[],
 		ensembleAt: state.summary?.ensembleAt ?? null,
 		ski: { cond: conds[resort.id] ?? null, medianDepth: medianDepth(Object.values(conds)) },
-		roads: { fetchedAt: roadsFetchedAt(roadSnaps), issues: roadIssues, routed: routeRoads(resort.id).length > 0 }
+		roads: { fetchedAt: roadsFetchedAt(roadSnaps), issues: roadIssues, routed: routeRoads(resort).length > 0 }
 	};
 }
 

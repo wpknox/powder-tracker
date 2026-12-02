@@ -37,6 +37,7 @@ interface ResortRow {
 	caic_url: string | null;
 	nws_grid: string | null;
 	custom: number;
+	route: string | null;
 	tz: string;
 }
 
@@ -67,6 +68,7 @@ function toResort(r: ResortRow, groups: number[]): Resort {
 		cams_url: r.cams_url,
 		caic_url: r.caic_url,
 		custom: !!r.custom,
+		route: r.route ?? null,
 		tz: r.tz,
 		groups
 	};

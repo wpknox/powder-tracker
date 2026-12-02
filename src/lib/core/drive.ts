@@ -83,8 +83,58 @@ export const ROUTES: Record<string, RouteSpec[]> = {
 	]
 };
 
+// ---- Custom resorts ------------------------------------------------------
+// A resort you add on Organize picks one of these, so it gets traffic, live roads and the drive
+// home too. Keys: "i70:<exit>", "us40", "us285", "canyon".
+export const ROUTE_CHOICES: { key: string; label: string }[] = [
+	{ key: '', label: 'None' },
+	{ key: 'i70', label: 'I-70' },
+	{ key: 'us40', label: 'I-70 + Berthoud' },
+	{ key: 'us285', label: 'US 285' },
+	{ key: 'canyon', label: 'Boulder Canyon' }
+];
+
+/** Where along an I-70 drive to `exit` a mile point falls, leaving ~15% for the last roads off the highway. */
+const alongI70 = (mp: number, exit: number) => Math.min(0.9, ((260 - mp) / (260 - exit)) * 0.85);
+
+export function customRoutes(key: string | null | undefined): RouteSpec[] {
+	if (!key) return [];
+	if (key.startsWith('i70:')) {
+		const exit = Math.min(259, Math.max(60, Number(key.slice(4)) || 0));
+		if (!exit) return [];
+		const chokes: RouteSpec['chokes'] = [{ id: 'floyd', at: alongI70(246, exit) }];
+		if (exit < 214) chokes.push({ id: 'tunnel', at: alongI70(215, exit) });
+		if (exit < 190) chokes.push({ id: 'vailpass', at: alongI70(188, exit) });
+		return [{ name: I70, extra: 0, chokes, roads: [I70_TO(exit)] }];
+	}
+	if (key === 'us40') {
+		return [{ name: 'I-70 + US 40', extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'berthoud', at: 0.6 }], roads: [I70_TO(232), SEG('US 40', 100, 260, 'W')] }];
+	}
+	if (key === 'us285') return [{ name: VIA_285, extra: 0, chokes: [{ id: 'kenosha', at: 0.4 }], roads: [SEG('US 285', 100, 252, 'S')] }];
+	if (key === 'canyon') return [{ name: 'Boulder Canyon', extra: 0, chokes: [{ id: 'canyon', at: 0.6 }], roads: [SEG('CO 119', 20, 45, 'W')] }];
+	return [];
+}
+
+/** The form's route kind + I-70 exit → a stored key, or null for "no traffic model". */
+export function routeKey(kind: string, exit: unknown): string | null {
+	if (kind === 'i70') {
+		const n = Math.round(Number(exit));
+		return Number.isFinite(n) && n >= 60 && n <= 259 ? `i70:${n}` : null;
+	}
+	return ['us40', 'us285', 'canyon'].includes(kind) ? kind : null;
+}
+
+/** A resort id, or a resort with its custom route choice. */
+export type RouteRef = string | { id: string; route?: string | null };
+
+/** The seeded routes for a resort, else its custom choice, else none. */
+export function routesFor(ref: RouteRef): RouteSpec[] {
+	if (typeof ref === 'string') return ROUTES[ref] ?? [];
+	return ROUTES[ref.id] ?? customRoutes(ref.route);
+}
+
 /** Every road segment any route uses: what the roads banner watches. */
-export const routeRoads = (resortId: string): RoadSeg[] => (ROUTES[resortId] ?? []).flatMap((r) => r.roads);
+export const routeRoads = (ref: RouteRef): RoadSeg[] => routesFor(ref).flatMap((r) => r.roads);
 
 /** Traffic delay (min) on a busy January weekend morning, by the hour you reach the choke point. */
 const PEAK: Partial<Record<ChokeId, Record<number, number>>> = {
@@ -213,9 +263,12 @@ export const parseClock = (hhmm: string): number => {
  * With two routes it takes the one with less time in the car, but prefers US-285 when it's
  * within 10 minutes: a moving road beats a parking lot.
  */
-export function planDrive(resortId: string, baseMin: number, c: Conditions, arriveBy: string): DrivePlan {
+const PLAIN: RouteSpec[] = [{ name: '', extra: 0, chokes: [], roads: [] }];
+
+export function planDrive(resort: RouteRef, baseMin: number, c: Conditions, arriveBy: string): DrivePlan {
 	const target = parseClock(arriveBy);
-	const routes = ROUTES[resortId] ?? [{ name: '', extra: 0, chokes: [], roads: [] }];
+	const found = routesFor(resort);
+	const routes = found.length ? found : PLAIN;
 	const plans = routes.map((r) => planRoute(baseMin, r, target, c));
 	const main = plans[0];
 	const other = plans[1];
@@ -276,9 +329,10 @@ export interface HomePlan {
 }
 
 /** The drive home when leaving the resort at `leaveAt` ("15:30"). Takes the quicker route. */
-export function planHome(resortId: string, baseMin: number, c: Conditions, leaveAt: string): HomePlan {
+export function planHome(resort: RouteRef, baseMin: number, c: Conditions, leaveAt: string): HomePlan {
 	const depart = parseClock(leaveAt);
-	const routes = ROUTES[resortId] ?? [{ name: '', extra: 0, chokes: [], roads: [] }];
+	const found = routesFor(resort);
+	const routes = found.length ? found : PLAIN;
 	const plans = routes.map((route) => {
 		const live = c.live?.length ? liveDelay(route.roads, c.live, 'home') : null;
 		const liveMin = live?.minutes ?? 0;

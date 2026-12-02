@@ -2,6 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { db, getGroups, getResorts } from '#lib/server/db.ts';
 import { geocode, nearestSnotel } from '#lib/server/sources.ts';
 import { runStage, BATCHES } from '#lib/server/ingest.ts';
+import { routeKey } from '#lib/core/drive.ts';
 import { suggestRatio, type RatioSuggestion, type StormPair } from '#lib/core/tune.ts';
 
 /** Forecast (lead 1) vs SNOTEL for the last 60 days, per resort, as a ratio-tune suggestion. */
@@ -90,7 +91,7 @@ export const actions = {
 		};
 		await db()
 			.prepare(
-				`UPDATE resorts SET name = ?, region = ?, base_ft = ?, summit_ft = ?, forecast_ft = ?, drive_min = ?, acres = ?, crowd = ?, ratio_adj = ?, snotel = ?, report_url = ?, cams_url = ? WHERE id = ?`
+				`UPDATE resorts SET name = ?, region = ?, base_ft = ?, summit_ft = ?, forecast_ft = ?, drive_min = ?, acres = ?, crowd = ?, ratio_adj = ?, snotel = ?, report_url = ?, cams_url = ?, route = ? WHERE id = ?`
 			)
 			.bind(
 				str(f, 'name') || id,
@@ -105,6 +106,7 @@ export const actions = {
 				JSON.stringify(snotel),
 				url('report_url'),
 				url('cams_url'),
+				routeKey(str(f, 'route_kind'), f.get('route_exit')),
 				id
 			)
 			.run();
@@ -164,8 +166,8 @@ export const actions = {
 		const station = await nearestSnotel(lat, lon).catch(() => null);
 		await db()
 			.prepare(
-				`INSERT INTO resorts (id, name, region, lat, lon, base_ft, summit_ft, forecast_ft, snotel, drive_min, acres, crowd, pinned, sort_order, custom, tz, caic_url)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM resorts WHERE pinned = 1), 1, ?, ?)`
+				`INSERT INTO resorts (id, name, region, lat, lon, base_ft, summit_ft, forecast_ft, snotel, drive_min, acres, crowd, pinned, sort_order, custom, tz, caic_url, route)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM resorts WHERE pinned = 1), 1, ?, ?, ?)`
 			)
 			.bind(
 				finalId,
@@ -181,7 +183,8 @@ export const actions = {
 				int(f, 'acres', 0, 20000) ?? 2000,
 				0.4,
 				str(f, 'tz') || 'America/Denver',
-				'https://avalanche.state.co.us/'
+				'https://avalanche.state.co.us/',
+				routeKey(str(f, 'route_kind'), f.get('route_exit'))
 			)
 			.run();
 		// Fetch its forecast right away (its batch only).

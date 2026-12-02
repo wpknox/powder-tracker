@@ -13,6 +13,9 @@ export async function load() {
 	const nowHour = nowLocalHour(HOME_TZ);
 	const summaries = Object.fromEntries(resorts.map((r) => [r.id, states[r.id]?.summary ?? null]));
 	const live = liveEvents(roadSnaps, Date.now());
+	// Custom resorts carry their route choice, so look segments up by the resort, not just its id.
+	const byId = new Map(resorts.map((r) => [r.id, r]));
+	const segsFor = (id: string) => routeRoads(byId.get(id) ?? id);
 	const conds = await getConditions(resorts, states, nowHour.slice(0, 10));
 	const best = bestPerResort(resorts, summaries, settings, nowHour, 'soon', { live, conds });
 	const bestWeekend = bestPerResort(resorts, summaries, settings, nowHour, 'weekend', { live, conds });
@@ -60,12 +63,12 @@ export async function load() {
 			// Road conditions (icy, snow packed) are long lists; the banner shows only the rest.
 			issues: corridorIssues(
 				resorts.map((r) => r.id),
-				routeRoads,
+				segsFor,
 				live.filter((e) => e.kind !== 'condition')
 			).slice(0, 12),
 			conditions: corridorIssues(
 				resorts.map((r) => r.id),
-				routeRoads,
+				segsFor,
 				live.filter((e) => e.kind === 'condition')
 			).slice(0, 12)
 		}

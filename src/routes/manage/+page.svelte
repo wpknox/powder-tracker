@@ -4,6 +4,7 @@
 	import { refreshAll } from '$app/navigation';
 	import { flip } from 'svelte/animate';
 	import { fmtDrive } from '#lib/core/time.ts';
+	import { ROUTE_CHOICES } from '#lib/core/drive.ts';
 	import { dragStep, moveItem, sameOrder } from '#lib/core/reorder.ts';
 	import type { Resort } from '#lib/core/types.ts';
 
@@ -128,6 +129,19 @@
 
 <svelte:head><title>Organize · Powder Tracker</title></svelte:head>
 
+{#snippet routePicker(current: string | null)}
+	{@const kind = current?.startsWith('i70:') ? 'i70' : (current ?? '')}
+	<div class="grid2">
+		<label class="field">Route from Denver
+			<select name="route_kind" value={kind}>
+				{#each ROUTE_CHOICES as c (c.key)}<option value={c.key}>{c.label}</option>{/each}
+			</select>
+		</label>
+		<label class="field">I-70 exit (if I-70)<input type="number" name="route_exit" min="60" max="259" value={current?.startsWith('i70:') ? current.slice(4) : ''} inputmode="numeric" /></label>
+	</div>
+	<p class="muted small">Gives it weekend traffic, live COtrip roads and the drive home. Exit numbers are I-70 mile markers (Copper is 195, Vail 176, Glenwood 116).</p>
+{/snippet}
+
 {#snippet editor(r: Resort)}
 	<form method="POST" action="?/update" class="edit stack" use:enhance={tracked(() => (editing = null))}>
 		<input type="hidden" name="id" value={r.id} />
@@ -152,6 +166,7 @@
 			Crowd draw on powder days: {Math.round((crowd[r.id] ?? r.crowd) * 100)}%
 			<input type="range" name="crowd" min="0" max="1" step="0.05" value={r.crowd} oninput={(e) => (crowd[r.id] = Number(e.currentTarget.value))} />
 		</label>
+		{#if r.custom}{@render routePicker(r.route)}{/if}
 		<label class="field">SNOTEL stations (triplets)<input name="snotel" value={r.snotel.join(', ')} placeholder="602:CO:SNTL" autocapitalize="characters" /></label>
 		<label class="field">Snow report URL<input name="report_url" value={r.report_url ?? ''} inputmode="url" /></label>
 		<label class="field">Webcams URL<input name="cams_url" value={r.cams_url ?? ''} inputmode="url" /></label>
@@ -308,6 +323,7 @@
 					<label class="field">Drive (min)<input type="number" name="drive_min" value="180" inputmode="numeric" /></label>
 					<label class="field">Skiable acres<input type="number" name="acres" value="2000" inputmode="numeric" /></label>
 				</div>
+				{@render routePicker(null)}
 				<p class="muted small">Location {picked.lat.toFixed(3)}, {picked.lon.toFixed(3)}. Search results are towns or peaks, so check the base elevation. The nearest SNOTEL station is linked for you.</p>
 				<div class="row">
 					<button class="btn accent small">Add &amp; pin</button>

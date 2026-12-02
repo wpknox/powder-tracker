@@ -25,6 +25,8 @@ export interface Resort {
 	cams_url: string | null;
 	caic_url: string | null;
 	custom: boolean;
+	/** Custom resorts: the route from Denver ("i70:195", "us40", "us285", "canyon"), see drive.ts. */
+	route: string | null;
 	tz: string;
 	groups: number[];
 }

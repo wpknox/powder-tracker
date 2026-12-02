@@ -77,7 +77,7 @@ function snowQuality(day: DaySummary, base: number, parts: ScorePart[]): number 
 }
 
 export function scoreDay(
-	resort: Pick<Resort, 'id' | 'name' | 'drive_min' | 'crowd' | 'acres'>,
+	resort: Pick<Resort, 'id' | 'name' | 'drive_min' | 'crowd' | 'acres'> & Partial<Pick<Resort, 'route'>>,
 	day: DaySummary,
 	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'> & Partial<Pick<Settings, 'leaveResortAt'>>,
 	/** Live road events; only pass them when `day` is today. */
@@ -107,7 +107,7 @@ export function scoreDay(
 	const afterCrowd = snow * (1 - crowdPct);
 
 	// 3. Drive cost, using the predicted drive for this day (traffic + snow on the road). First hour is free.
-	const drive = planDrive(resort.id, resort.drive_min, { date: day.date, overnightIn: day.overnight, live }, settings.arriveBy);
+	const drive = planDrive(resort, resort.drive_min, { date: day.date, overnightIn: day.overnight, live }, settings.arriveBy);
 	const driveH = drive.minutes / 60;
 	const drivePenalty = Math.max(0, driveH - 1) * settings.inchesPerDriveHour;
 	const worst = drive.live?.issues[0]?.event;
@@ -130,7 +130,7 @@ export function scoreDay(
 		drive,
 		gustMph: day.gustMph,
 		home: settings.leaveResortAt
-			? planHome(resort.id, resort.drive_min, { date: day.date, overnightIn: day.overnight, live }, settings.leaveResortAt)
+			? planHome(resort, resort.drive_min, { date: day.date, overnightIn: day.overnight, live }, settings.leaveResortAt)
 			: undefined
 	};
 }
@@ -211,7 +211,7 @@ export const DATES_FOR: Record<PickWindow, (nowHour: string, days: DaySummary[])
 };
 
 export function bestPerResort(
-	resorts: Pick<Resort, 'id' | 'name' | 'drive_min' | 'crowd' | 'acres'>[],
+	resorts: (Pick<Resort, 'id' | 'name' | 'drive_min' | 'crowd' | 'acres'> & Partial<Pick<Resort, 'route'>>)[],
 	summaries: Record<string, Summary | null>,
 	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'> & Partial<Pick<Settings, 'leaveResortAt'>>,
 	nowHour: string,

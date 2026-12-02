@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtClock, parseClock, planDrive, planHome, roadSnowDelay } from './drive';
+import { customRoutes, fmtClock, parseClock, planDrive, planHome, roadSnowDelay, routeKey, routesFor } from './drive';
 import { driveTip } from './recommend';
 
 const TUE = '2027-01-12';
@@ -82,5 +82,30 @@ describe('drive home', () => {
 	it('Eldora skips I-70 and barely changes', () => {
 		const p = planHome('eldora', 60, { date: SUN, overnightIn: 0 }, '15:30');
 		expect(p.minutes).toBe(60);
+	});
+});
+
+describe('custom resort routes', () => {
+	it('validates the form choice', () => {
+		expect(routeKey('i70', '116')).toBe('i70:116');
+		expect(routeKey('i70', '')).toBeNull();
+		expect(routeKey('i70', '400')).toBeNull();
+		expect(routeKey('us285', 'x')).toBe('us285');
+		expect(routeKey('nope', 1)).toBeNull();
+	});
+	it('builds chokes for how far out the exit is', () => {
+		expect(customRoutes('i70:240')[0].chokes.map((c) => c.id)).toEqual(['floyd']);
+		expect(customRoutes('i70:116')[0].chokes.map((c) => c.id)).toEqual(['floyd', 'tunnel', 'vailpass']);
+		expect(customRoutes(null)).toEqual([]);
+	});
+	it('seeded resorts keep their own routes', () => {
+		expect(routesFor({ id: 'breck', route: 'us285' })).toHaveLength(2);
+		expect(routesFor({ id: 'sunlight', route: 'i70:116' })[0].roads[0]).toMatchObject({ route: 'I-70', from: 116 });
+	});
+	it('a far I-70 resort gets weekend traffic', () => {
+		const SAT = '2027-01-16';
+		const plain = planDrive('sunlight', 180, { date: SAT, overnightIn: 0 }, '08:30');
+		const routed = planDrive({ id: 'sunlight', route: 'i70:116' }, 180, { date: SAT, overnightIn: 0 }, '08:30');
+		expect(routed.minutes).toBeGreaterThan(plain.minutes);
 	});
 });

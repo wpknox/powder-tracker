@@ -14,6 +14,26 @@ powder-tracker → Settings → Build → connect `wpknox/powder-tracker`, branc
 deploy `npx wrangler deploy`. Until then deploy by hand (README → Deploy) and run `npm run db:migrate:remote`
 when a pull adds a migration.
 
+## Session 4, part 2 (2026-12-02)
+
+9. **Bluebird days** (`mountain.ts`: `daytimeSky`, `isBluebird`, `bluebirdDates`): NWS grid `skyCover` (already
+   fetched by the NWS stage, no new request) → 9 am–3 pm mean per date; ≤ 30% cloud with 3″+ fresh in the 3 days
+   before → ☀️ on cards, a pick chip, and a "Sky, 9–3" stat in the day view. `nowLocalHour` caches one
+   `Intl.DateTimeFormat` per zone (construction was ~12 ms cold).
+10. **Drive home** (`planHome` in `drive.ts`): eastbound `PEAK_HOME` curves (tunnel, Floyd Hill; Sunday ×1.2,
+    Saturday ×0.7, holidays ×1.3), live COtrip events in the home direction, and a better leave time between
+    1:30 and 7:30 pm when it saves 20+ min. New setting "Leave the resort" (Alerts, default 3:30 pm). Shown,
+    not scored: 🏠 line on the pick (weekends/holidays or when waiting helps), "Home …" under When to leave when
+    it's 15+ min over normal, and in the day view.
+11. **Snow-ratio suggestions** (`src/lib/core/tune.ts`): median SNOTEL ÷ lead-1 forecast over 4+ storms (2″+),
+    moved halfway (√) in 0.05 steps, shown on Organize's resort editor when off by 0.1+, one-tap Apply. Only
+    storms forecast after the last change count (`settings._tuned:<id>`, set by Apply or a hand edit).
+12. **Route picker for custom resorts** (migration **0005** `resorts.route`, applied local + remote):
+    `customRoutes()` builds I-70-to-exit (Floyd always; tunnel west of exit 214; Vail Pass west of 190),
+    I-70 + Berthoud, US 285, or Boulder Canyon. `routesFor(ref)` takes an id or `{ id, route }` everywhere
+    (`planDrive`, `planHome`, `routeRoads`, road alerts). Seeded resorts keep their hand-built routes.
+13. `.grid2` in `app.css` used `1fr 1fr`, so inputs overflowed the resort editor on a phone; now `minmax(0, 1fr)`.
+
 ## Session 4 (2026-12-02): what was built
 
 Owner decisions this session (also in memory): thin cover is a **penalty only**; cards show **both** the powder
@@ -74,9 +94,9 @@ Strava**; manual deploys are fine.
    snowy weekend morning. Ask how the live delays and Ski day felt.
 2. `npx wrangler tail`: confirm `roads/0..3` and the forecast stages stay under the CPU limit, and that a road
    alert fires once on a real closure (check `alerts_sent` for `road:%`).
-3. Ideas not built: **bluebird days** (add `cloud_cover` to the forecast fetch; check the forecast stage's CPU
-   first), the drive home (Sunday eastbound), Kenosha wind, logging COtrip events to tune `drive.ts`, a route
-   picker for custom resorts, auto-tuning `ratio_adj`, pass-aware picks, friend accounts.
+3. Ideas not built: Kenosha wind, logging COtrip events to tune `drive.ts` (and the `PEAK_HOME` guesses),
+   pass-aware picks (needs: which passes the owner holds, blackout dates), friend accounts. Watch whether the
+   ratio suggestions look sane once real storms are logged (needs ~4 storms with SNOTEL new snow).
 
 ---
 

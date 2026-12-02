@@ -59,7 +59,7 @@
 			.filter((d) => d.date >= today)
 			.map((d) => {
 				const c = { date: d.date, overnightIn: d.overnight, live: liveFor(d.date) };
-				return { d, plan: planDrive(r.id, r.drive_min, c, arriveBy), home: planHome(r.id, r.drive_min, c, data.settings.leaveResortAt) };
+				return { d, plan: planDrive(r, r.drive_min, c, arriveBy), home: planHome(r, r.drive_min, c, data.settings.leaveResortAt) };
 			})
 			.filter((x) => x.d.date !== today || x.plan.leave > nowMin)
 			.slice(0, 7)
@@ -94,7 +94,7 @@
 		document.querySelector('.dayview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
 	const selDrive = $derived(
-		selDay ? planDrive(r.id, r.drive_min, { date: selDay.date, overnightIn: selDay.overnight, live: liveFor(selDay.date) }, arriveBy) : null
+		selDay ? planDrive(r, r.drive_min, { date: selDay.date, overnightIn: selDay.overnight, live: liveFor(selDay.date) }, arriveBy) : null
 	);
 	const selScore = $derived(selDay ? dayScores.find((x) => x.date === selDay.date) ?? null : null);
 	// Ski day for the selected day, scored even outside the next-3-days window (weekends are further out).

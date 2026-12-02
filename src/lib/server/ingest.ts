@@ -16,7 +16,7 @@
 import { db, getKV, getResorts, getRoadSnaps, getSettings, getStates, latestEnsemble, latestForecast, setKV } from './db';
 import { fetchEnsembles, fetchForecasts, fetchNws, fetchRoadFeed, fetchSnotel, nwsGridUrl, sendNtfy } from './sources';
 import { liveEvents, roadAlerts, type RoadFeed } from '#lib/core/roads.ts';
-import { ROUTES } from '#lib/core/drive.ts';
+import { routesFor } from '#lib/core/drive.ts';
 import { getStrava, syncStrava } from './strava';
 import { dayType } from '#lib/core/time.ts';
 import { buildSummary } from '#lib/core/snow.ts';
@@ -252,7 +252,7 @@ async function sendRoadAlerts(all: Resort[], origin: string): Promise<number> {
 	const sent = await db().prepare("SELECT key FROM alerts_sent WHERE key LIKE 'road:%' AND sent_at >= ?").bind(since).all<{ key: string }>();
 	const msgs = roadAlerts({
 		pinned: all.filter((r) => r.pinned),
-		routes: (id) => (ROUTES[id] ?? []).map((r) => r.roads),
+		routes: (id) => routesFor(all.find((r) => r.id === id) ?? id).map((r) => r.roads),
 		events: liveEvents(await getRoadSnaps(), Date.now()),
 		localHour: local,
 		driveDay: await isDriveDay(local.slice(0, 10)),

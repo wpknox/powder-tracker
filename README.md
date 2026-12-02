@@ -17,7 +17,7 @@ It installs on your phone's home screen, works offline with the last forecast, a
 | **When to leave** | Set an arrival time (default 8:30, Alerts tab). Each card and resort page says when to leave, from predicted traffic at I-70 choke points, holidays and snow on the passes, and suggests US-285 to Summit County when it's as good. It also shows the **drive home** (eastbound I-70 on weekend afternoons, set "Leave the resort" on Alerts) and when waiting it out saves 20+ min. Today's times also count **live COtrip** closures, chain/traction law, crashes and icy roads on the resort's route (a closed I-70 sends you over 285). Details: `src/lib/core/drive.ts`, `src/lib/core/roads.ts`, `docs/research/drive-times.md`. |
 | **Roads** | `/roads`: everything COtrip reports on the ski corridors (I-70, US 40 Berthoud/Rabbit Ears, 285 + Hoosier, US 6, Boulder Canyon), with "drive home" marked, and links to each COtrip event. Pushes (ntfy) on weekend/holiday/trip mornings when a road to a pinned resort is closed. |
 | **How it works** | FAQ at `/help`: sorting, the weekend toggle, driving, the score and the forecast. |
-| **Organize** | Reorder pinned resorts, edit elevations / drive time / crowd draw / SNOTEL stations / snow-ratio tune, create groups, and add any resort by search (nearest SNOTEL station is linked automatically). |
+| **Organize** | Reorder pinned resorts, edit elevations / drive time / crowd draw / SNOTEL stations / snow-ratio tune (with a one-tap suggestion once SNOTEL has measured 4+ storms against the forecast), create groups, and add any resort by search (nearest SNOTEL station is linked automatically; pick its route from Denver — I-70 exit, Berthoud, 285 or Boulder Canyon — for traffic, live roads and the drive home). |
 
 ## How the forecast works
 
@@ -130,8 +130,6 @@ for `exceeded CPU`), Workers Paid ($5/mo) removes it.
 ## Not built yet (from the doc)
 
 - Resort snow reports are **linked, not scraped** (owner's decision): each resort page links to the official report. Scrapers per resort would be too brittle.
-- Auto-tuning snow ratios from the forecast-vs-SNOTEL history. The data is being collected (`forecast_daily`,
-  `obs_daily`) and the per-resort "snow ratio tune" is editable.
 - Live lift waits, live I-70 travel times (COtrip's speed data isn't in the public feed), and
   friends / pass-aware picks (open questions in the doc).
 
