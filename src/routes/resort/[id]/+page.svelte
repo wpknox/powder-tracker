@@ -13,6 +13,7 @@
 	import { scoreDay, tierFor, TIER_LABEL, candidateDates, driveTip } from '#lib/core/recommend.ts';
 	import { fmtClock, parseClock, planDrive } from '#lib/core/drive.ts';
 	import { conditionText, kindLabel } from '#lib/core/roads.ts';
+	import { skiDay } from '#lib/core/skiday.ts';
 	import { addDays, dayType, fmtDrive, monthDay, relDay, shortDate } from '#lib/core/time.ts';
 	import { ago } from '#lib/format.ts';
 
@@ -92,6 +93,12 @@
 		selDay ? planDrive(r.id, r.drive_min, { date: selDay.date, overnightIn: selDay.overnight, live: liveFor(selDay.date) }, arriveBy) : null
 	);
 	const selScore = $derived(selDay ? dayScores.find((x) => x.date === selDay.date) ?? null : null);
+	// Ski day for the selected day, scored even outside the next-3-days window (weekends are further out).
+	const selSki = $derived.by(() => {
+		if (!s || !selDay) return null;
+		const powder = selScore ?? scoreDay(r, selDay, { ...data.settings, arriveBy }, liveFor(selDay.date));
+		return skiDay(powder, { today, days: s.days, cond: data.ski.cond, medianDepth: data.ski.medianDepth });
+	});
 	const modelLabel = (m: HourMode) => (m === 'blend' ? 'Blend' : MODEL_LABEL[m]);
 	const tier = $derived(best ? tierFor(best.score) : 'skip');
 	const STUB = { go: 'var(--go)', good: 'var(--gold)', skip: 'var(--ink)' } as const;
@@ -259,6 +266,17 @@
 									<li><span>{p.label}</span><span class="mono">{p.inches >= 0 ? '+' : '−'}{Math.abs(p.inches).toFixed(1)}″</span></li>
 								{/each}
 								<li class="tot"><span>Effective powder</span><span class="mono">{selScore.effective.toFixed(1)}″</span></li>
+							</ul>
+						</details>
+					{/if}
+					{#if selSki}
+						<details>
+							<summary>Ski day {selSki.score}{selSki.thin ? ' · thin cover' : ''}</summary>
+							<ul class="parts">
+								{#each selSki.parts as p (p.label)}
+									<li><span>{p.label}</span><span class="mono">{p.inches >= 0 ? '+' : '−'}{Math.abs(p.inches).toFixed(1)}″</span></li>
+								{/each}
+								<li class="tot"><span>Ski day</span><span class="mono">{selSki.inches.toFixed(1)}″</span></li>
 							</ul>
 						</details>
 					{/if}

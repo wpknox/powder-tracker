@@ -7,6 +7,7 @@ export { weekendDates };
 import { round1 } from './snow';
 import { fmtClock, planDrive, type DrivePlan } from './drive';
 import { kindLabel, type RoadEvent } from './roads';
+import { medianDepth, skiDay, type ResortConditions, type SkiDay } from './skiday';
 
 export interface ScorePart {
 	label: string;
@@ -28,7 +29,12 @@ export interface DayScore {
 	dayType: DayType;
 	/** When to leave to arrive by the owner's time, with predicted traffic. */
 	drive: DrivePlan;
+	/** Scoring v2: powder + recent snow + base − crowds − drive, ranked across resorts. */
+	ski?: SkiDay;
 }
+
+/** What ranks a day in each window: powder for the next 3 days, Ski day for the weekend. */
+export const rankValue = (s: DayScore, window: PickWindow) => (window === 'weekend' ? (s.ski?.inches ?? s.effective) : s.effective);
 
 export type Tier = 'go' | 'good' | 'skip';
 
@@ -128,6 +134,8 @@ export interface PowderPick {
 	chips: string[];
 	/** "Leave earlier and save 40 min" or "Take 285", when either applies. */
 	driveTip: string | null;
+	/** Which window it was picked for: the weekend pick ranks by Ski day. */
+	window: PickWindow;
 }
 
 /** One line of drive advice for a plan, or null when there's nothing to add. */
@@ -184,10 +192,12 @@ export function bestPerResort(
 	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'>,
 	nowHour: string,
 	window: PickWindow = 'soon',
-	live?: RoadEvent[]
+	extra: { live?: RoadEvent[]; conds?: Record<string, ResortConditions> } = {}
 ): Record<string, DayScore | null> {
 	const out: Record<string, DayScore | null> = {};
 	const today = nowHour.slice(0, 10);
+	const { live, conds = {} } = extra;
+	const med = medianDepth(Object.values(conds));
 	for (const r of resorts) {
 		const s = summaries[r.id];
 		if (!s) {
@@ -195,27 +205,37 @@ export function bestPerResort(
 			continue;
 		}
 		const dates = DATES_FOR[window](nowHour, s.days);
-		const scores = s.days.filter((d) => dates.includes(d.date)).map((d) => scoreDay(r, d, settings, d.date === today ? live : undefined));
-		out[r.id] = scores.toSorted((a, b) => b.effective - a.effective || b.rawIn - a.rawIn)[0] ?? null;
+		const scores = s.days
+			.filter((d) => dates.includes(d.date))
+			.map((d) => {
+				const sc = scoreDay(r, d, settings, d.date === today ? live : undefined);
+				sc.ski = skiDay(sc, { today, days: s.days, cond: conds[r.id], medianDepth: med });
+				return sc;
+			});
+		out[r.id] = scores.toSorted((a, b) => rankValue(b, window) - rankValue(a, window) || b.rawIn - a.rawIn)[0] ?? null;
 	}
 	return out;
 }
 
-function biggestPenalty(s: DayScore): ScorePart | null {
-	const neg = s.parts.filter((p) => p.inches < 0).sort((a, b) => a.inches - b.inches);
+function biggestPenalty(s: DayScore, window: PickWindow = 'soon'): ScorePart | null {
+	const parts = window === 'weekend' && s.ski ? s.ski.parts : s.parts;
+	const neg = parts.filter((p) => p.inches < 0).sort((a, b) => a.inches - b.inches);
 	return neg[0] ?? null;
 }
 
 /** Why the resort with the most snow isn't the pick. */
-function whyNotReason(mostSnow: DayScore, today: string): string {
-	const pen = biggestPenalty(mostSnow);
+/** "Thin cover (7″ at SNOTEL)" → "thin cover (7″ at SNOTEL)": lower-case the first letter only. */
+const lcFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+
+function whyNotReason(mostSnow: DayScore, today: string, window: PickWindow): string {
+	const pen = biggestPenalty(mostSnow, window);
 	const more = `More snow (${Math.round(mostSnow.rawIn)}″)`;
 	if (pen?.label.startsWith('Crowds')) {
 		const when = mostSnow.dayType === 'midweek' ? 'busy' : relDay(mostSnow.date, today);
 		return `${more}, but it's ${when} and close to Denver, so it'll be tracked out by 10 am.`;
 	}
-	if (pen?.label.startsWith('Drive')) return `${more}, but the ${pen.label.toLowerCase()} costs more than the extra snow.`;
-	if (pen) return `${more}, but ${pen.label.toLowerCase()}.`;
+	if (pen?.label.startsWith('Drive')) return `${more}, but the ${lcFirst(pen.label)} costs more than the extra snow.`;
+	if (pen) return `${more}, but ${lcFirst(pen.label)}.`;
 	return `${more}, but less of it will be left by the time you get there.`;
 }
 
@@ -227,6 +247,10 @@ function crowdChip(crowdPct: number): string {
 
 function headlineFor(top: DayScore, today: string, window: PickWindow): string {
 	const when = relDay(top.date, today);
+	// The weekend always has a best option: you're going anyway.
+	if (window === 'weekend' && top.ski && top.score < 25) {
+		return top.rawIn >= 1 ? `${when}: ${top.resortName}, the best of a quiet weekend.` : `${when}: ${top.resortName} is your best bet. No real new snow this weekend.`;
+	}
 	if (top.score >= 25) return `${when}: ${top.resortName} first chair.`;
 	if (top.rawIn >= 1) return `Small refresh at best. ${top.resortName} ${when === 'Today' ? 'today' : when} if you're itching.`;
 	return window === 'weekend' ? 'No real snow for the weekend yet. Wax your skis.' : 'No real snow in the next three days. Wax your skis.';
@@ -240,17 +264,17 @@ export function makePick(
 ): PowderPick | null {
 	const all = Object.values(best).filter((x): x is DayScore => !!x);
 	if (!all.length) return null;
-	const ranked = [...all].sort((a, b) => b.effective - a.effective || b.rawIn - a.rawIn);
+	const ranked = [...all].sort((a, b) => rankValue(b, window) - rankValue(a, window) || b.rawIn - a.rawIn);
 	const top = ranked[0];
 	const runnerUp = ranked[1] ?? null;
 	const mostSnow = [...all].sort((a, b) => b.rawIn - a.rawIn)[0];
 	const whyNot: PowderPick['whyNot'] =
 		mostSnow.resortId !== top.resortId && mostSnow.rawIn >= top.rawIn + 1
-			? { score: mostSnow, reason: whyNotReason(mostSnow, today) }
+			? { score: mostSnow, reason: whyNotReason(mostSnow, today, window) }
 			: null;
 	const chips: string[] = [];
 	if (top.overnight >= 0.5) chips.push(`${Math.round(top.overnight)}″ overnight`);
 	const via = top.drive.route === 'US-285' ? ' via 285' : '';
 	chips.push(crowdChip(top.crowdPct), `Leave ${fmtClock(top.drive.leave)}`, `${fmtDrive(top.drive.minutes)} drive${via}`);
-	return { best: top, runnerUp, whyNot, headline: headlineFor(top, today, window), chips, driveTip: driveTip(top.drive) };
+	return { best: top, runnerUp, whyNot, headline: headlineFor(top, today, window), chips, driveTip: driveTip(top.drive), window };
 }

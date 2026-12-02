@@ -16,7 +16,8 @@
 		best,
 		obs = null,
 		onpin,
-		weekend = null
+		weekend = null,
+		showSki = false
 	}: {
 		resort: Resort;
 		summary: (Pick<Summary, 'chairs' | 'next72'> & { weekendChairs?: NonNullable<Summary['weekendChairs']> | null }) | null;
@@ -25,7 +26,10 @@
 		onpin?: (id: string, pinned: boolean) => void;
 		/** Set in weekend mode: the stake shows Sat–Sun snow instead of the next 72 h. */
 		weekend?: Range | null;
+		/** Weekend mode: show the Ski day rating next to the powder tier. */
+		showSki?: boolean;
 	} = $props();
+	const ski = $derived(showSki ? (best?.ski ?? null) : null);
 
 	const STYLE: Record<Tier | 'none', { stub: string; ink: string; band: string; flake: string }> = {
 		go: { stub: 'var(--go)', ink: 'var(--paper)', band: 'rgba(255,248,234,0.35)', flake: '#FFF8EA' },
@@ -92,6 +96,10 @@
 			<Flakes count={n72.mid} color={st.flake} />
 		{/if}
 		<span class="tier">{tier === 'none' ? '—' : TIER_LABEL[tier]}</span>
+		{#if ski}
+			<span class="ski" title="Ski day: powder + recent snow + base − crowds − drive">Ski day {ski.score}</span>
+			{#if ski.thin}<span class="ski thin">thin base</span>{/if}
+		{/if}
 		<div class="gauge">
 			{#if n72}
 				<SnowStake
@@ -113,6 +121,21 @@
 </article>
 
 <style>
+	.ski {
+		position: relative;
+		display: block;
+		margin-top: -2px;
+		font-family: var(--mono);
+		font-size: 10.5px;
+		font-weight: 700;
+		letter-spacing: 0.02em;
+		white-space: nowrap;
+		opacity: 0.9;
+	}
+	.ski.thin {
+		font-weight: 500;
+		opacity: 0.75;
+	}
 	.ticket {
 		position: relative;
 		display: flex;

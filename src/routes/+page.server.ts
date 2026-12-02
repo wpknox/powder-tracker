@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { db, getGroups, getResorts, getRoadSnaps, getSettings, getStates } from '#lib/server/db.ts';
+import { db, getConditions, getGroups, getResorts, getRoadSnaps, getSettings, getStates } from '#lib/server/db.ts';
 import { corridorIssues, liveEvents, roadsFetchedAt } from '#lib/core/roads.ts';
 import { routeRoads } from '#lib/core/drive.ts';
 import { bestPerResort, weekendDates, windowSnow } from '#lib/core/recommend.ts';
@@ -12,8 +12,9 @@ export async function load() {
 	const nowHour = nowLocalHour(HOME_TZ);
 	const summaries = Object.fromEntries(resorts.map((r) => [r.id, states[r.id]?.summary ?? null]));
 	const live = liveEvents(roadSnaps, Date.now());
-	const best = bestPerResort(resorts, summaries, settings, nowHour, 'soon', live);
-	const bestWeekend = bestPerResort(resorts, summaries, settings, nowHour, 'weekend');
+	const conds = await getConditions(resorts, states, nowHour.slice(0, 10));
+	const best = bestPerResort(resorts, summaries, settings, nowHour, 'soon', { live, conds });
+	const bestWeekend = bestPerResort(resorts, summaries, settings, nowHour, 'weekend', { live, conds });
 	const anyDays = Object.values(summaries).find((s) => s?.days.length)?.days ?? [];
 	const weekend = weekendDates(nowHour, anyDays);
 	const fetched = Object.values(summaries)

@@ -1,5 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
-import { db, getGroups, getResort, getRoadSnaps, getSettings, getState, latestForecast } from '#lib/server/db.ts';
+import { db, getConditions, getGroups, getResort, getResorts, getRoadSnaps, getSettings, getState, getStates, latestForecast } from '#lib/server/db.ts';
+import { medianDepth } from '#lib/core/skiday.ts';
 import { issuesOn, liveEvents, roadsFetchedAt } from '#lib/core/roads.ts';
 import { routeRoads } from '#lib/core/drive.ts';
 import { buildHours, type HourMode } from '#lib/core/snow.ts';
@@ -38,6 +39,9 @@ export async function load({ params, locals }) {
 		getSettings(),
 		getRoadSnaps()
 	]);
+	// Ski day needs this resort's SNOTEL conditions and the median depth across all resorts.
+	const [allResorts, allStates] = await Promise.all([getResorts(), getStates()]);
+	const conds = await getConditions(allResorts, allStates, nowLocalHour(resort.tz).slice(0, 10));
 	// Live road events on any of this resort's routes; the page applies them to today's drive.
 	const roadIssues = issuesOn(routeRoads(resort.id), liveEvents(roadSnaps, Date.now()));
 	const nowHour = nowLocalHour(resort.tz);
@@ -94,6 +98,7 @@ export async function load({ params, locals }) {
 		// Saved notes are personal: viewers never receive them.
 		saved: locals.role !== 'owner' ? [] : saved.results as { id: number; kind: string; title: string | null; note: string | null; start_date: string | null; end_date: string | null; created_at: string }[],
 		ensembleAt: state.summary?.ensembleAt ?? null,
+		ski: { cond: conds[resort.id] ?? null, medianDepth: medianDepth(Object.values(conds)) },
 		roads: { fetchedAt: roadsFetchedAt(roadSnaps), issues: roadIssues, routed: routeRoads(resort.id).length > 0 }
 	};
 }

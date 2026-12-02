@@ -43,6 +43,10 @@
 				4 pm, which is what you'd ski). On a Saturday afternoon it's just Sunday; from Sunday afternoon on, it's next weekend. A weekend 4+ days
 				out will still move, so check back.
 			</p>
+			<p>
+				The weekend pick and “Best bet” rank by <b>Ski day</b> (see The score), not powder alone, because you're going anyway: there's always a
+				best option, even on a dry weekend. Each card shows both: the powder rating on the stub, and “Ski day N” under it.
+			</p>
 		</details>
 		<details>
 			<summary>Why isn't the pick the resort with the most snow?</summary>
@@ -56,7 +60,7 @@
 			<p>
 				The coloured stub on each card. It rates the single best day in the window: <b>Go</b> is a score of 50+, <b>Worth it</b> 25+, and
 				<b>Skip</b> anything lower. A card can show a decent total and still say Skip when that snow is split over two days, falls during the day,
-				or is eaten by crowds and the drive.
+				or is eaten by crowds and the drive. That's the powder rating; in weekend mode the card also shows Ski day, which is what ranks it.
 			</p>
 		</details>
 		<details>
@@ -97,8 +101,8 @@
 			<summary>When does it say to take 285?</summary>
 			<p>
 				For Breck, Copper and Keystone it also works out US-285 over Kenosha and Hoosier. It picks 285 when it's faster, or within 10 minutes
-				of I-70: a road that keeps moving beats sitting at Floyd Hill. It doesn't know about wind closures on Kenosha yet, so check COtrip
-				before you go.
+				of I-70: a road that keeps moving beats sitting at Floyd Hill. If COtrip reports I-70 closed on the way, it switches to 285 whatever
+				the minutes say.
 			</p>
 		</details>
 		<details>
@@ -111,11 +115,27 @@
 				The drive home isn't counted yet.
 			</p>
 		</details>
+		<details id="roads">
+			<summary>Live road conditions</summary>
+			<p>
+				Every 10–20 minutes the app reads CDOT's COtrip feed: closures, chain and traction law, crashes and road conditions (icy, snow packed)
+				on the roads each resort's drive uses. They show on the Roads banner at the top of the Forecast tab, under “On the roads now” on a
+				resort's page, and on the Roads page. “Drive home” marks ones only in the other direction.
+			</p>
+			<p>
+				For <b>today's</b> leave times, anything on the way up adds time: a closure about 60 min, chain law 25, a crash 10, traction law 8,
+				and icy or snow-packed stretches 5 each (15 at most). Other days use the usual-traffic model only.
+			</p>
+			<p>
+				With alerts on, you get a push from 4 to 10 am on weekends, holidays and saved trip days when a road on the way to a pinned resort is
+				closed, or has chain law on every route there. Each event pushes once.
+			</p>
+		</details>
 		<details>
 			<summary>How good are the drive predictions?</summary>
 			<p>
-				They're estimates built from CDOT's usual patterns, not live traffic: expect them to be in the right range, not to the minute. They
-				don't know about crashes, closures or Kenosha wind, and the drive home isn't counted yet. Check COtrip before you go on a storm day.
+				They're estimates built from CDOT's usual patterns plus live COtrip closures and chain law for today: expect them to be in the right
+				range, not to the minute. They don't see ordinary slow traffic or Kenosha wind, and the drive home isn't counted yet.
 			</p>
 		</details>
 	</div>
@@ -133,6 +153,20 @@
 				<li><b>Crowds</b>: weekends and holidays, resorts close to Denver, big storms and smaller mountains all mean more of the snow gets skied off before you get there.</li>
 				<li><b>Drive</b>: that day's predicted drive (see Driving above).</li>
 			</ul>
+		</details>
+		<details>
+			<summary>What's Ski day?</summary>
+			<p>
+				The powder score asks “is there fresh snow worth the drive?”. Ski day asks “where's the best skiing?”, so it always ranks every resort.
+				It starts from the powder parts above (without rounding a bad day up to zero, so drive and crowds still count) and adds:
+			</p>
+			<ul>
+				<li><b>Recent snow, still soft</b>: half of the day before's snow, a quarter of two days before, a tenth of three days before. Saturday's storm helps Sunday.</li>
+				<li><b>The last 7 days</b> of snow at the nearest SNOTEL station (up to +3″).</li>
+				<li><b>Thin cover</b>: under 24″ of depth at SNOTEL takes off up to 8″. It's a penalty, not a veto: a big enough storm still wins.</li>
+				<li><b>Base vs the others</b>: up to ±2″ for a deeper or shallower base than the median resort. SNOTEL sits near, not at, each resort, so this compares resorts rather than measuring the base.</li>
+			</ul>
+			<p>It's turned into 0–100 on a curve where 2″ of good snow is about 50 and 8″ about 88. Tap a day on a resort's page to see its Ski day parts.</p>
 		</details>
 		<details>
 			<summary>Why does the pick change from day to day?</summary>

@@ -6,7 +6,7 @@
 	import PickCard from '#lib/components/PickCard.svelte';
 	import RefreshButton from '#lib/components/RefreshButton.svelte';
 	import RoadBanner from '#lib/components/RoadBanner.svelte';
-	import { makePick, type PickWindow } from '#lib/core/recommend.ts';
+	import { makePick, rankValue, type PickWindow } from '#lib/core/recommend.ts';
 	import { parseLocal, shortDate } from '#lib/core/time.ts';
 	import { ago } from '#lib/format.ts';
 
@@ -38,7 +38,10 @@
 		else if (view.startsWith('g:')) list = list.filter((r) => r.groups.includes(Number(view.slice(2))));
 		const snow = (id: string) =>
 			(when === 'weekend' ? data.cards[id]?.weekendSnow?.mid : data.cards[id]?.summary?.next72.mid) ?? -1;
-		const score = (id: string) => best[id]?.effective ?? -1;
+		const score = (id: string) => {
+			const b = best[id];
+			return b ? rankValue(b, when) : -99;
+		};
 		const sorted = [...list];
 		if (sort === 'snow') sorted.sort((a, b) => snow(b.id) - snow(a.id));
 		else if (sort === 'best') sorted.sort((a, b) => score(b.id) - score(a.id) || snow(b.id) - snow(a.id));
@@ -139,7 +142,7 @@
 		{#if when === 'weekend' && weekendNote}<p class="when-note">{weekendNote}</p>{/if}
 	{/if}
 
-	{#if pick && pick.best.rawIn >= 0.5}
+	{#if pick && (pick.best.rawIn >= 0.5 || when === 'weekend')}
 		<PickCard {pick} {today} />
 	{/if}
 
@@ -169,6 +172,7 @@
 				summary={data.cards[r.id]?.summary ?? null}
 				obs={data.cards[r.id]?.obs ?? null}
 				best={best[r.id] ?? null}
+				showSki={when === 'weekend'}
 				weekend={when === 'weekend' ? (data.cards[r.id]?.weekendSnow ?? null) : null}
 				onpin={owner ? togglePin : undefined}
 			/>

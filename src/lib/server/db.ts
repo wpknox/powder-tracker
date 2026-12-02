@@ -12,6 +12,7 @@ import type {
 } from '#lib/core/types.ts';
 import { DEFAULT_SETTINGS } from '#lib/core/types.ts';
 import { ROAD_FEEDS, type RoadSnapshot } from '#lib/core/roads.ts';
+import type { ResortConditions } from '#lib/core/skiday.ts';
 
 export const db = () => env.DB;
 
@@ -198,4 +199,41 @@ export async function getRoadSnaps(): Promise<(RoadSnapshot | null)[]> {
 		.all<{ key: string; value: string }>();
 	const byKey = new Map(r.results.map((x) => [x.key, parse<RoadSnapshot>(x.value)]));
 	return keys.map((k) => byKey.get(k) ?? null);
+}
+
+/**
+ * Ski day inputs per resort from its primary SNOTEL station: depth now, the last 7 days of new
+ * snow, and measured snow per date (for carryover from days already gone).
+ */
+export async function getConditions(
+	resorts: Resort[],
+	states: Record<string, ResortState>,
+	today: string
+): Promise<Record<string, ResortConditions>> {
+	const from = new Date(Date.parse(`${today}T12:00:00Z`) - 8 * 86400_000).toISOString().slice(0, 10);
+	const rows = await db()
+		.prepare('SELECT station, date, new_in FROM obs_daily WHERE date >= ? AND date < ?')
+		.bind(from, today)
+		.all<{ station: string; date: string; new_in: number | null }>();
+	const byStation = new Map<string, Record<string, number>>();
+	for (const r of rows.results) {
+		if (r.new_in === null) continue;
+		const m = byStation.get(r.station) ?? {};
+		m[r.date] = r.new_in;
+		byStation.set(r.station, m);
+	}
+	const out: Record<string, ResortConditions> = {};
+	for (const r of resorts) {
+		const obs = states[r.id]?.obs ?? null;
+		const station = obs?.station ?? r.snotel[0];
+		if (!station) continue;
+		const measured = byStation.get(station) ?? {};
+		const week = Object.entries(measured).filter(([d]) => d >= from);
+		out[r.id] = {
+			depthIn: obs?.depthIn ?? null,
+			recent7: week.length ? Math.round(week.reduce((a, [, v]) => a + v, 0) * 10) / 10 : null,
+			measured
+		};
+	}
+	return out;
 }

@@ -7,12 +7,14 @@
 	let { pick, today }: { pick: PowderPick; today: string } = $props();
 	const day = $derived(relDay(pick.best.date, today));
 	const label = $derived(`${day}'s pick`);
+	// Weekend picks rank by Ski day (recent snow, base, crowds, drive), so show that and its parts.
+	const ski = $derived(pick.window === 'weekend' ? (pick.best.ski ?? null) : null);
 </script>
 
 <section class="pick" aria-label="Recommended resort">
 	<div class="top">
 		<span class="eyebrow gold">{label}</span>
-		<span class="mono score">score {pick.best.score}</span>
+		<span class="mono score">{ski ? `ski day ${ski.score} · powder ${pick.best.score}` : `score ${pick.best.score}`}</span>
 	</div>
 	<a class="title" href={resolve('/resort/[id]', { id: pick.best.resortId })}>
 		<span class="display name">{pick.best.resortName}</span>
@@ -29,15 +31,23 @@
 	{#if pick.whyNot}
 		<p class="why">Why not {pick.whyNot.score.resortName}? {pick.whyNot.reason}</p>
 	{:else if pick.runnerUp}
-		<p class="why">Runner-up: {pick.runnerUp.resortName} ({fmtIn(pick.runnerUp.rawIn)}, score {pick.runnerUp.score}).</p>
+		{@const ru = pick.runnerUp}
+		<p class="why">
+			Runner-up: {ru.resortName} ({fmtIn(ru.rawIn)}, {ski && ru.ski ? `ski day ${ru.ski.score}` : `score ${ru.score}`}).
+		</p>
 	{/if}
+	{#if ski?.thin}<p class="why">Thin cover still: expect rocks and some closed terrain.</p>{/if}
 	<details>
 		<summary>How the score adds up</summary>
 		<ul>
-			{#each pick.best.parts as p (p.label)}
+			{#each ski ? ski.parts : pick.best.parts as p (p.label)}
 				<li><span>{p.label}</span><span class="mono" class:neg={p.inches < 0}>{p.inches >= 0 ? '+' : '−'}{Math.abs(p.inches).toFixed(1)}″</span></li>
 			{/each}
-			<li class="total"><span>Effective powder</span><span class="mono">{pick.best.effective.toFixed(1)}″</span></li>
+			{#if ski}
+				<li class="total"><span>Ski day ({ski.score})</span><span class="mono">{ski.inches.toFixed(1)}″</span></li>
+			{:else}
+				<li class="total"><span>Effective powder</span><span class="mono">{pick.best.effective.toFixed(1)}″</span></li>
+			{/if}
 		</ul>
 	</details>
 </section>
