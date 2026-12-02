@@ -2,10 +2,36 @@ import { fail } from '@sveltejs/kit';
 import { db, getGroups, getResorts } from '#lib/server/db.ts';
 import { geocode, nearestSnotel } from '#lib/server/sources.ts';
 import { runStage, BATCHES } from '#lib/server/ingest.ts';
+import { suggestRatio, type RatioSuggestion, type StormPair } from '#lib/core/tune.ts';
+
+/** Forecast (lead 1) vs SNOTEL for the last 60 days, per resort, as a ratio-tune suggestion. */
+async function ratioSuggestions(resorts: Awaited<ReturnType<typeof getResorts>>): Promise<Record<string, RatioSuggestion>> {
+	const since = new Date(Date.now() - 60 * 86400_000).toISOString().slice(0, 10);
+	// Storms forecast before a resort's last tune were made with the old ratio: skip them, or the
+	// suggestion would keep pushing the same way after you apply it.
+	const tuned = await db().prepare("SELECT key, value FROM settings WHERE key LIKE '_tuned:%'").all<{ key: string; value: string }>();
+	const tunedOn = new Map(tuned.results.map((t) => [t.key.slice('_tuned:'.length), JSON.parse(t.value) as string]));
+	const [fc, obs] = await Promise.all([
+		db().prepare('SELECT resort_id, date, snow_in FROM forecast_daily WHERE lead_days = 1 AND date >= ?').bind(since).all<{ resort_id: string; date: string; snow_in: number }>(),
+		db().prepare('SELECT station, date, new_in FROM obs_daily WHERE date >= ? AND new_in IS NOT NULL').bind(since).all<{ station: string; date: string; new_in: number }>()
+	]);
+	const measured = new Map(obs.results.map((o) => [`${o.station}|${o.date}`, o.new_in]));
+	const out: Record<string, RatioSuggestion> = {};
+	for (const r of resorts) {
+		const station = r.snotel[0];
+		if (!station) continue;
+		const pairs: StormPair[] = fc.results
+			.filter((f) => f.resort_id === r.id && f.date > (tunedOn.get(r.id) ?? '') && measured.has(`${station}|${f.date}`))
+			.map((f) => ({ date: f.date, forecast: f.snow_in, measured: measured.get(`${station}|${f.date}`)! }));
+		const s = suggestRatio(r.ratio_adj, pairs);
+		if (s) out[r.id] = s;
+	}
+	return out;
+}
 
 export async function load() {
 	const [resorts, groups] = await Promise.all([getResorts(), getGroups()]);
-	return { resorts, groups };
+	return { resorts, groups, ratioTips: await ratioSuggestions(resorts) };
 }
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
@@ -15,6 +41,19 @@ const int = (f: FormData, k: string, min: number, max: number) => {
 };
 
 export const actions = {
+	ratio: async ({ request }) => {
+		const f = await request.formData();
+		const ratio = Math.min(2, Math.max(0.5, Number(f.get('suggested')) || 1));
+		const id = str(f, 'id');
+		await db().batch([
+			db().prepare('UPDATE resorts SET ratio_adj = ? WHERE id = ?').bind(ratio, id),
+			// Forecasts from here on use the new ratio; only those count toward the next suggestion.
+			db()
+				.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+				.bind(`_tuned:${id}`, JSON.stringify(new Date().toISOString().slice(0, 10)))
+		]);
+		return { ok: true };
+	},
 	// The full pinned list in order. Pin, unpin and reorder all send it, so the latest save wins.
 	order: async ({ request }) => {
 		const ids = [...new Set((await request.formData()).getAll('id').map(String))];
@@ -37,6 +76,14 @@ export const actions = {
 			.filter((s) => /^\d+:[A-Z]{2}:SNTL$/.test(s));
 		const crowd = Math.min(1, Math.max(0, Number(f.get('crowd')) || 0));
 		const ratio = Math.min(2, Math.max(0.5, Number(f.get('ratio_adj')) || 1));
+		const before = await db().prepare('SELECT ratio_adj FROM resorts WHERE id = ?').bind(id).first<{ ratio_adj: number }>();
+		if (before && Math.abs(before.ratio_adj - ratio) > 0.001) {
+			// A hand-edited ratio restarts the tuning history too (see ratioSuggestions).
+			await db()
+				.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+				.bind(`_tuned:${id}`, JSON.stringify(new Date().toISOString().slice(0, 10)))
+				.run();
+		}
 		const url = (k: string) => {
 			const v = str(f, k);
 			return /^https?:\/\//.test(v) ? v : null;

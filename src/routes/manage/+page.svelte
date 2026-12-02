@@ -141,6 +141,13 @@
 			<label class="field">Skiable acres<input type="number" name="acres" value={r.acres} inputmode="numeric" /></label>
 			<label class="field">Snow ratio tune<input type="number" name="ratio_adj" value={r.ratio_adj} step="0.05" min="0.5" max="2" /></label>
 		</div>
+		{#if data.ratioTips[r.id]}
+			{@const t = data.ratioTips[r.id]}
+			<p class="small tune">
+				Over {t.storms} storms SNOTEL measured {t.bias >= 1 ? 'more' : 'less'} than forecast ({Math.round(t.bias * 100)}%). Suggested tune: <b>{t.suggested}</b>.
+				<button type="submit" formaction="?/ratio" name="suggested" value={t.suggested} class="apply">Apply</button>
+			</p>
+		{/if}
 		<label class="field">
 			Crowd draw on powder days: {Math.round((crowd[r.id] ?? r.crowd) * 100)}%
 			<input type="range" name="crowd" min="0" max="1" step="0.05" value={r.crowd} oninput={(e) => (crowd[r.id] = Number(e.currentTarget.value))} />
@@ -318,6 +325,22 @@
 {/if}
 
 <style>
+	.tune {
+		margin: 0;
+		background: rgba(232, 169, 46, 0.18);
+		border-radius: 6px;
+		padding: 6px 8px;
+	}
+	.apply {
+		border: 0;
+		background: none;
+		color: var(--link);
+		text-decoration: underline;
+		padding: 0 0 0 4px;
+		font: inherit;
+		font-weight: 700;
+		cursor: pointer;
+	}
 	.back {
 		color: var(--ink);
 		font-weight: 700;
