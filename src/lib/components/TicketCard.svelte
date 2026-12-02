@@ -55,6 +55,7 @@
 			best ? `Leave ${fmtClock(best.drive.leave, true)} ${dayName(best.date).slice(0, 3)}` : resort.region,
 			best ? fmtDrive(best.drive.minutes) + via(best) : fmtDrive(resort.drive_min),
 			obs?.new24 && obs.new24 >= 1 ? `+${Math.round(obs.new24)}″ 24 h` : null,
+			best?.bluebird ? '☀️ bluebird' : null,
 			best ? windTag(best.gustMph) : null
 		]
 			.filter(Boolean)

@@ -14,7 +14,7 @@
 	import { fmtClock, parseClock, planDrive } from '#lib/core/drive.ts';
 	import { conditionText, kindLabel } from '#lib/core/roads.ts';
 	import { skiDay } from '#lib/core/skiday.ts';
-	import { snowLine, windLevel, WIND_TEXT } from '#lib/core/mountain.ts';
+	import { freshFor, isBluebird, snowLine, windLevel, WIND_TEXT } from '#lib/core/mountain.ts';
 	import { addDays, dayType, fmtDrive, monthDay, relDay, shortDate } from '#lib/core/time.ts';
 	import { ago } from '#lib/format.ts';
 
@@ -251,6 +251,14 @@
 								<span class="sub" class:warn={selDay.rainRisk}>{snowLine(selDay, r.base_ft, r.summit_ft)}</span>
 							{:else if selDay.rainRisk}<span class="sub warn">Rain risk at the base</span>{/if}
 						</div>
+						{#if data.nws?.sky?.[selDay.date] !== undefined}
+							{@const sky = data.nws.sky[selDay.date]}
+							<div class="stat">
+								<span class="lab">Sky, 9–3</span>
+								<span class="val mono">{sky}% cloud</span>
+								{#if isBluebird(sky, freshFor(s.days, selDay.date))}<span class="sub">☀️ Bluebird powder day</span>{/if}
+							</div>
+						{/if}
 						<div class="stat">
 							<span class="lab">Model</span>
 							<span class="val">{srcLabel(selDay.src)}</span>

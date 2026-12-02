@@ -3,6 +3,7 @@
 // elevation (upper mountain), where Colorado's exposed lifts (A-Basin's Lenawee, Loveland's Chair 9,
 // Breck's T-bars, Winter Park's Panoramic) go on wind hold first.
 import type { DaySummary } from './types';
+import { addDays } from './time';
 
 export type WindLevel = 'calm' | 'breezy' | 'windy' | 'holds';
 
@@ -38,4 +39,38 @@ export function snowLine(day: Pick<DaySummary, 'fzlFt' | 'snow'>, baseFt: number
 	if (day.fzlFt <= baseFt) return 'Snow to the base';
 	if (day.fzlFt >= summitFt) return 'Rain or mix to the summit';
 	return `Rain or mix below ${(Math.round(day.fzlFt / 100) * 100).toLocaleString('en-US')} ft`;
+}
+
+/** Daytime (9 am–3 pm local) mean sky cover per date, %, from hourly points. */
+export function daytimeSky(hours: { t: string; pct: number }[]): Record<string, number> {
+	const acc: Record<string, { sum: number; n: number }> = {};
+	for (const h of hours) {
+		const hr = Number(h.t.slice(11, 13));
+		if (hr < 9 || hr > 15) continue;
+		const d = h.t.slice(0, 10);
+		const a = (acc[d] ??= { sum: 0, n: 0 });
+		a.sum += h.pct;
+		a.n++;
+	}
+	return Object.fromEntries(Object.entries(acc).map(([d, a]) => [d, Math.round(a.sum / a.n)]));
+}
+
+/** Fresh snow (in) and a mostly clear day: the best kind of powder day. */
+export const BLUEBIRD = { maxSkyPct: 30, minFreshIn: 3 };
+
+export function isBluebird(skyPct: number | null | undefined, freshIn: number): boolean {
+	return skyPct !== null && skyPct !== undefined && skyPct <= BLUEBIRD.maxSkyPct && freshIn >= BLUEBIRD.minFreshIn;
+}
+
+/** Fresh snow on the ground at first chair on `date`: its overnight plus the day before's daytime. */
+export function freshFor(days: Pick<DaySummary, 'date' | 'overnight' | 'day'>[], date: string): number {
+	const d = days.find((x) => x.date === date);
+	const prev = days.find((x) => x.date === addDays(date, -1));
+	return (d?.overnight ?? 0) + (prev?.day ?? 0);
+}
+
+/** Dates in `days` that look bluebird, given NWS daytime sky cover per date. */
+export function bluebirdDates(days: Pick<DaySummary, 'date' | 'overnight' | 'day'>[], sky: Record<string, number> | undefined): string[] {
+	if (!sky) return [];
+	return days.filter((d) => isBluebird(sky[d.date], freshFor(days, d.date))).map((d) => d.date);
 }

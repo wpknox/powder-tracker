@@ -32,15 +32,27 @@ export function hoursBetween(a: string, b: string): number {
 }
 
 /** Current local hour in a timezone, "YYYY-MM-DDTHH:00". */
+// Building an Intl.DateTimeFormat is slow (tens of µs); the NWS stage converts ~200 hours per run
+// on a 10 ms CPU budget, so keep one per time zone.
+const FORMATS = new Map<string, Intl.DateTimeFormat>();
+function hourFormat(tz: string): Intl.DateTimeFormat {
+	let f = FORMATS.get(tz);
+	if (!f) {
+		f = new Intl.DateTimeFormat('en-CA', {
+			timeZone: tz,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			hour: '2-digit',
+			hourCycle: 'h23'
+		});
+		FORMATS.set(tz, f);
+	}
+	return f;
+}
+
 export function nowLocalHour(tz: string, now: Date = new Date()): string {
-	const parts = new Intl.DateTimeFormat('en-CA', {
-		timeZone: tz,
-		year: 'numeric',
-		month: '2-digit',
-		day: '2-digit',
-		hour: '2-digit',
-		hourCycle: 'h23'
-	}).formatToParts(now);
+	const parts = hourFormat(tz).formatToParts(now);
 	const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
 	return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:00`;
 }

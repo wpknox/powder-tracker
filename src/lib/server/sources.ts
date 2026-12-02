@@ -5,6 +5,7 @@ import { ensembleWindows } from '#lib/core/snow.ts';
 import { addHours, nowLocalHour, parseLocal } from '#lib/core/time.ts';
 import type { ObsPoint } from '#lib/core/obs.ts';
 import { snotelTime } from '#lib/core/obs.ts';
+import { daytimeSky } from '#lib/core/mountain.ts';
 import { COTRIP_API, parseRoadFeed, type RoadFeed, type RoadSnapshot } from '#lib/core/roads.ts';
 
 const UA = 'powder-tracker (personal snow forecast app)';
@@ -134,11 +135,24 @@ function interval(validTime: string): [number, number] {
 }
 
 /** Forecaster-edited snowfall amounts from the NWS grid. */
+/** NWS sky cover intervals → hourly local points (format once per interval, then step by string). */
+function skyHours(values: { validTime: string; value: number | null }[], tz: string): { t: string; pct: number }[] {
+	const out: { t: string; pct: number }[] = [];
+	for (const v of values) {
+		if (v.value === null) continue;
+		const [start, hours] = interval(v.validTime);
+		const first = nowLocalHour(tz, new Date(start));
+		for (let h = 0; h < hours; h++) out.push({ t: addHours(first, h), pct: v.value });
+	}
+	return out;
+}
+
 export async function fetchNws(r: Resort, gridUrl: string): Promise<NwsSummary> {
 	const g = await getJson<{
 		properties: {
 			elevation?: { value: number | null };
 			snowfallAmount?: { values: { validTime: string; value: number | null }[] };
+			skyCover?: { values: { validTime: string; value: number | null }[] };
 		};
 	}>(gridUrl, { headers: { Accept: 'application/geo+json' } });
 	const days: Record<string, number> = {};
@@ -162,7 +176,8 @@ export async function fetchNws(r: Resort, gridUrl: string): Promise<NwsSummary> 
 		gridUrl,
 		days,
 		next72: Math.round(next72 * 10) / 10,
-		elevationFt: elevM ? Math.round(elevM / FT_TO_M) : null
+		elevationFt: elevM ? Math.round(elevM / FT_TO_M) : null,
+		sky: daytimeSky(skyHours(g.properties.skyCover?.values ?? [], r.tz))
 	};
 }
 

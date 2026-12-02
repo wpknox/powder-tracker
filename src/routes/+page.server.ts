@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { db, getConditions, getGroups, getResorts, getRoadSnaps, getSettings, getStates } from '#lib/server/db.ts';
 import { corridorIssues, liveEvents, roadsFetchedAt } from '#lib/core/roads.ts';
+import { bluebirdDates } from '#lib/core/mountain.ts';
 import { routeRoads } from '#lib/core/drive.ts';
 import { bestPerResort, weekendDates, windowSnow } from '#lib/core/recommend.ts';
 import { nowLocalHour } from '#lib/core/time.ts';
@@ -15,6 +16,12 @@ export async function load() {
 	const conds = await getConditions(resorts, states, nowHour.slice(0, 10));
 	const best = bestPerResort(resorts, summaries, settings, nowHour, 'soon', { live, conds });
 	const bestWeekend = bestPerResort(resorts, summaries, settings, nowHour, 'weekend', { live, conds });
+	// Bluebird: NWS says mostly clear on a day with fresh snow.
+	for (const r of resorts) {
+		const s = summaries[r.id];
+		const blue = s ? bluebirdDates(s.days, states[r.id]?.nws?.sky) : [];
+		for (const b of [best[r.id], bestWeekend[r.id]]) if (b) b.bluebird = blue.includes(b.date);
+	}
 	const anyDays = Object.values(summaries).find((s) => s?.days.length)?.days ?? [];
 	const weekend = weekendDates(nowHour, anyDays);
 	const fetched = Object.values(summaries)

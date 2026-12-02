@@ -146,6 +146,8 @@ export interface NwsSummary {
 	days: Record<string, number>;
 	next72: number;
 	elevationFt: number | null;
+	/** NWS daytime (9 am–3 pm) mean sky cover per local date, %. Missing in summaries from before 2026-12-02. */
+	sky?: Record<string, number>;
 }
 
 export interface ObsSummary {

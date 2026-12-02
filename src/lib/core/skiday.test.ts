@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { carryover, medianDepth, skiScore, type ResortConditions } from './skiday';
 import { bestPerResort, makePick } from './recommend';
 import { addDays } from './time';
-import { snowLine, windLevel, windTag } from './mountain';
+import { daytimeSky, isBluebird, snowLine, windLevel, windTag } from './mountain';
 import type { DaySummary, Summary } from './types';
 
 const day = (date: string, overnight: number, dayIn = 0): DaySummary => ({
@@ -139,5 +139,18 @@ describe('mountain reads', () => {
 		expect(snowLine({ fzlFt: 10_540, snow: 4 }, 9600, 12500)).toBe('Rain or mix below 10,500 ft');
 		expect(snowLine({ fzlFt: 13_000, snow: 2 }, 9600, 12500)).toMatch(/summit/);
 		expect(snowLine({ fzlFt: 9000, snow: 0 }, 9600, 12500)).toBeNull();
+	});
+});
+
+describe('bluebird', () => {
+	it('averages sky cover over the ski day only', () => {
+		const hours = Array.from({ length: 24 }, (_, h) => ({ t: `2027-01-17T${String(h).padStart(2, '0')}:00`, pct: h < 9 ? 100 : 10 }));
+		expect(daytimeSky(hours)).toEqual({ '2027-01-17': 10 });
+	});
+	it('needs fresh snow and a clear sky', () => {
+		expect(isBluebird(10, 6)).toBe(true);
+		expect(isBluebird(60, 6)).toBe(false);
+		expect(isBluebird(10, 1)).toBe(false);
+		expect(isBluebird(undefined, 8)).toBe(false);
 	});
 });

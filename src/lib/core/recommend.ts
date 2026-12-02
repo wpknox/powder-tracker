@@ -29,6 +29,8 @@ export interface DayScore {
 	dayType: DayType;
 	/** When to leave to arrive by the owner's time, with predicted traffic. */
 	drive: DrivePlan;
+	/** Clear sky after fresh snow (set by the page loader from NWS sky cover). */
+	bluebird?: boolean;
 	/** Strongest gust in ski hours, for the wind-hold tag. */
 	gustMph: number | null;
 	/** Scoring v2: powder + recent snow + base − crowds − drive, ranked across resorts. */
@@ -276,6 +278,7 @@ export function makePick(
 			? { score: mostSnow, reason: whyNotReason(mostSnow, today, window) }
 			: null;
 	const chips: string[] = [];
+	if (top.bluebird) chips.push('☀️ Bluebird');
 	if (top.overnight >= 0.5) chips.push(`${Math.round(top.overnight)}″ overnight`);
 	const via = top.drive.route === 'US-285' ? ' via 285' : '';
 	chips.push(crowdChip(top.crowdPct), `Leave ${fmtClock(top.drive.leave)}`, `${fmtDrive(top.drive.minutes)} drive${via}`);
