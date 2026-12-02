@@ -1,5 +1,7 @@
 import { fail } from '@sveltejs/kit';
-import { db, getGroups, getResorts } from '#lib/server/db.ts';
+import { db, getGroups, getResorts, getSettings } from '#lib/server/db.ts';
+import { seasonStart } from '#lib/core/passes.ts';
+import { seasonStats } from '#lib/core/season.ts';
 import { nowLocalHour } from '#lib/core/time.ts';
 import type { GpxSummary } from '#lib/core/gpx.ts';
 import { disconnectStrava, getStrava, stravaConfigured, syncStrava } from '#lib/server/strava.ts';
@@ -20,11 +22,12 @@ interface DayRow {
 }
 
 export async function load() {
-	const [rows, resorts, groups, strava] = await Promise.all([
+	const [rows, resorts, groups, strava, settings] = await Promise.all([
 		db().prepare('SELECT * FROM ski_days ORDER BY date DESC, id DESC').all<DayRow>(),
 		getResorts(),
 		getGroups(),
-		getStrava()
+		getStrava(),
+		getSettings()
 	]);
 	const days = rows.results;
 	// Join each day with what the forecast said and what SNOTEL measured.
@@ -49,6 +52,12 @@ export async function load() {
 		resorts: resorts.map((r) => ({ id: r.id, name: r.name, groups: r.groups })),
 		groups,
 		season,
+		stats: seasonStats(
+			days.map((d) => ({ ...d, measured: cond.get(String(d.id))?.measured ?? null })),
+			season,
+			(id) => resorts.find((r) => r.id === id)?.groups ?? [],
+			settings.passes
+		),
 		today: nowLocalHour('America/Denver').slice(0, 10),
 		// Status only: tokens never leave the server.
 		strava: {
@@ -61,10 +70,6 @@ export async function load() {
 	};
 }
 
-function seasonStart(today: string): string {
-	const y = Number(today.slice(0, 4));
-	return Number(today.slice(5, 7)) >= 8 ? `${y}-08-01` : `${y - 1}-08-01`;
-}
 
 export const actions = {
 	add: async ({ request }) => {

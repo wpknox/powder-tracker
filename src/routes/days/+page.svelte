@@ -16,21 +16,11 @@
 	let resort = $state('');
 	let rating = $state(0);
 
-	const seasonDays = $derived(data.days.filter((d) => d.date >= data.season));
-	const vertical = $derived(seasonDays.reduce((a, d) => a + (d.vertical_ft ?? 0), 0));
-	const ikon = $derived(data.groups.find((g) => g.name.toLowerCase() === 'ikon'));
-	const ikonDays = $derived(
-		ikon ? seasonDays.filter((d) => data.resorts.find((r) => r.id === d.resort_id)?.groups.includes(ikon.id)).length : 0
-	);
-	const byResort = $derived(
-		Object.entries(
-			seasonDays.reduce<Record<string, number>>((m, d) => {
-				const k = data.resorts.find((r) => r.id === d.resort_id)?.name ?? 'Other';
-				m[k] = (m[k] ?? 0) + 1;
-				return m;
-			}, {})
-		).sort((a, b) => b[1] - a[1])
-	);
+	const st = $derived(data.stats);
+	const groupName = (id: number) => data.groups.find((g) => g.id === id)?.name ?? 'Pass';
+	const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+	const maxMonth = $derived(Math.max(1, ...st.months.map((m) => m.days)));
+	const fmtVert = (v: number) => (v >= 10000 ? `${Math.round(v / 1000)}k` : v.toLocaleString());
 	const nameOf = (id: string | null) => data.resorts.find((r) => r.id === id)?.name ?? 'Somewhere';
 
 	function open() {
@@ -67,12 +57,32 @@
 	</header>
 
 	<section class="stats card">
-		<div><span class="display mono">{seasonDays.length}</span><span class="lab">days</span></div>
-		<div><span class="display mono">{vertical >= 10000 ? `${Math.round(vertical / 1000)}k` : vertical.toLocaleString()}</span><span class="lab">vert ft</span></div>
-		{#if ikon}<div><span class="display mono">{ikonDays}</span><span class="lab">Ikon days</span></div>{/if}
+		<div><span class="display mono">{st.days}</span><span class="lab">days</span></div>
+		<div><span class="display mono">{fmtVert(st.vertical)}</span><span class="lab">vert ft</span></div>
+		<div><span class="display mono">{st.powderDays}</span><span class="lab">powder days</span></div>
+		{#if st.avgRating !== null}<div><span class="display mono">{st.avgRating}</span><span class="lab">avg ★</span></div>{/if}
 	</section>
-	{#if byResort.length}
-		<p class="byres">{byResort.map(([n, c]) => `${n} ${c}`).join(' · ')}</p>
+	{#if st.days}
+		<section class="card season">
+			{#if st.passes.length}
+				<p class="passes">
+					{#each st.passes as p (p.group)}
+						<span class="pass" class:full={p.days !== null && p.used >= p.days}>{groupName(p.group)} {p.used}{p.days !== null ? ` of ${p.days}` : ''}</span>
+					{/each}
+				</p>
+			{/if}
+			<div class="months" aria-label="Days by month">
+				{#each st.months as m (m.month)}
+					<div class="mcol">
+						<span class="mbar" style:height="{(m.days / maxMonth) * 44 + 4}px"></span>
+						<span class="mlab">{MONTHS[Number(m.month.slice(5)) - 1]}</span>
+						<span class="mnum">{m.days}</span>
+					</div>
+				{/each}
+			</div>
+			<p class="byres">{st.resorts.map((r) => `${nameOf(r.resort_id)} ${r.days}`).join(' · ')}</p>
+			{#if st.best}<p class="byres">Biggest day: {fmtVert(st.best.vertical_ft)} ft at {nameOf(st.best.resort_id)}, {shortDate(st.best.date)}{st.topMph ? ` · top speed ${st.topMph} mph` : ''}</p>{/if}
+		</section>
 	{/if}
 
 	<section class="card strava">
@@ -206,6 +216,53 @@
 	}
 	.strava p {
 		margin: 0;
+	}
+	.season {
+		margin-top: 10px;
+	}
+	.passes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin: 0 0 10px;
+	}
+	.pass {
+		font-size: 12px;
+		font-weight: 800;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: var(--ink);
+		color: var(--paper);
+	}
+	.pass.full {
+		background: var(--danger);
+	}
+	.months {
+		display: flex;
+		align-items: flex-end;
+		gap: 8px;
+		height: 84px;
+		margin-bottom: 6px;
+	}
+	.mcol {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		flex: 1;
+		max-width: 40px;
+	}
+	.mbar {
+		width: 100%;
+		background: var(--gold);
+		border-radius: 4px 4px 0 0;
+	}
+	.mlab {
+		font-size: 11px;
+		color: var(--muted);
+	}
+	.mnum {
+		font-size: 11px;
+		font-weight: 800;
 	}
 	.stats {
 		display: flex;

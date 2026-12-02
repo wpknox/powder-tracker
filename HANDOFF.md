@@ -48,6 +48,9 @@ when a pull adds a migration.
 17. **Kenosha Pass wind**: Open-Meteo hourly gusts at 39.4136, −105.7578 in roads slot 2 (every 20 min) →
     `_wind:kenosha` {am: 5–10 am peak, pm: 1–7 pm peak}; `windDelay()` 45→5, 55→10, 65+→20 min on routes with
     the `kenosha` choke (up uses am, home uses pm); 💨 note under When to leave, in the drive tip and home tip.
+18. **Season stats on My days** (`src/lib/core/season.ts`, tested): days (distinct dates), vertical, powder days
+    (SNOTEL 6″+ that morning), average rating, pass use ("Epic 1 of 3", red when used up; counted like the
+    picks), days by month, by resort, biggest day and top speed.
 13. `.grid2` in `app.css` used `1fr 1fr`, so inputs overflowed the resort editor on a phone; now `minmax(0, 1fr)`.
 
 ## Session 4 (2026-12-02): what was built
