@@ -1,4 +1,81 @@
-# Handoff — 2026-12-02 (end of session 3)
+# Handoff — 2026-12-02 (end of session 4)
+
+## Status
+
+**Live** at https://powder-tracker.misty-cell-863d.workers.dev, version `2d7e4e87` (manual `npx wrangler deploy`
+after `npm run ci`, which the owner OK'd while auto-deploy is broken). Remote D1 has migrations 0003 (webcam
+links) and 0004 (`ski_days.strava_id`). Both crons are deployed: `*/5` (forecast ingest) and `2-59/5` (roads).
+`npm run ci`: 0 type errors, lint clean, 76 tests, build OK.
+
+**Auto-deploy from GitHub still doesn't fire.** Pushing `51a37d4` produced no check run and the repo has no
+webhooks, so the Cloudflare GitHub app isn't connected to this repo. Owner to-do: GitHub → Settings →
+Applications → Cloudflare Workers and Pages → Repository access → add `powder-tracker`; then Cloudflare →
+powder-tracker → Settings → Build → connect `wpknox/powder-tracker`, branch `main`, build `npm run ci`,
+deploy `npx wrangler deploy`. Until then deploy by hand (README → Deploy) and run `npm run db:migrate:remote`
+when a pull adds a migration.
+
+## Session 4 (2026-12-02): what was built
+
+Owner decisions this session (also in memory): thin cover is a **penalty only**; cards show **both** the powder
+tier and Ski day; roads wanted **everywhere** (banner, per-resort drive, leave times, ntfy); the owner **uses
+Strava**; manual deploys are fine.
+
+1. **Live road conditions (COtrip).** Public feed, no key: `https://api-511x-co.carsprogram.org/events/map-features?eventClassifications=`
+   `chainLaws | roadClosures | roadReports | winterDriving` (found via cotrip.org's runtime config
+   `https://511.cotrip.org/configs/main.json`; unofficial, may change). Not available: travel times/speeds
+   (signs are GIF images, speeds come from Google tiles).
+   - `src/lib/core/roads.ts` (+ `roads.test.ts`): `parseRoadFeed` scans the raw text and JSON-parses only the
+     `properties` of events on watched routes (I-70, US 40, US 285, CO 9, US 6, CO 119): 0.6 ms vs 4.4 ms for a
+     full parse of the 1.7 MB winter feed. Route matching by mile point + direction (`issuesOn`), live delay
+     (closure 60, chain 25, incident 10, traction 8, conditions 5 each capped at 15), road alerts.
+   - `drive.ts`: every route has `roads` segments (mile points in a comment there; Eldora's CO 119 and the
+     US 6 / CO 9 numbers are approximate). `planDrive` takes `live` events (today only); a closed road
+     loses to the other route outright.
+   - Second cron `ROADS_CRON = '2-59/5 * * * *'` → `roads` stage; `ROAD_ROTATION` fetches chain+incidents every
+     10 min, closures and winter roads every 20. Snapshots in `settings` as `_roads:<feed>`; stale after 2 h.
+   - UI: Roads banner on the Forecast tab (`RoadBanner.svelte`), `/roads` page (viewer-allowed), "On the roads
+     now" on resort pages. Push alerts 4–10 am on weekends/holidays/trip days for closures (and chain law when
+     every route is hit), once per event id (`road:<id>` in `alerts_sent`), from the roads stage.
+2. **Scoring v2 / Ski day** (`src/lib/core/skiday.ts`, tests in `skiday.test.ts`): powder parts unclipped + carryover
+   (½, ¼, ⅒ of the 3 days before; forecast for today on, SNOTEL `obs_daily` for past days) + last-7-days SNOTEL
+   (≤ +3″) + thin cover < 24″ (≤ −8″) + base vs median (±2″); logistic score. Weekend pick, "Best bet" sort and
+   headline use it ("X is your best bet" on dry weekends). Cards show "Ski day N" (and "thin base") in weekend
+   mode; resort day view has a Ski day breakdown. `getConditions()` in `db.ts` builds the inputs.
+3. **From SNOW.fyi** (research below): wind-hold read (`mountain.ts`: breezy ≥ 25, windy ≥ 40, holds ≥ 55 mph
+   gusts in ski hours) as a 💨 tag on cards and a line in day details; snow line vs base/summit; **Dump board**
+   (`DumpBoard.svelte`); **Share** button on resort pages (native share sheet, clipboard fallback).
+4. **Snow report / Webcams** buttons at the top of resort pages; webcam URLs for all seeded resorts (0003,
+   checked to load, except Vail and Steamboat which block bots; same URL pattern as their sister resorts).
+5. **Strava sync** (`src/lib/core/strava.ts`, `src/lib/server/strava.ts`, `/days/strava`): OAuth with a state
+   cookie, tokens in `settings._strava`, refresh on expiry, imports AlpineSki/Snowboard/BackcountrySki since the
+   season start, nearest resort within 12 km, fills a GPX-logged day instead of duplicating; Sync now /
+   Disconnect; evening sync (17–21 h) from housekeep. **Not exercised against real Strava**: needs the owner's
+   API app (README → Strava sync). Tested locally: unconfigured state, redirect to Strava, bad state refused.
+6. Small fixes: `/favicon.ico`, FAQ links to Organize/Alerts are plain text for viewers, "updated X ago" wording,
+   README Deploy (secret bulk, push-to-deploy) and feature list, FAQ sections "Live road conditions" and
+   "What's Ski day?".
+
+### Research notes (for later)
+- **SNOW.fyi** (free, no account; 14-day cards): bluebird-day flag (clear sky after snow), 7-level lift-ops wind
+  scale, rain dots, R/S line band vs base/peak, Dump Board (last 3/14 days vs next 7/14), share, links to the
+  official report and webcams instead of base depth, region-specific models (HRDPS/RDPS/HRRR/NBM/GEM/GFS for
+  N. America). Manual: https://catalium.net/snow-fyi-user-manual/
+- Common asks for these apps: wind holds, powder quality, road/I-70 conditions, crowds, base depth, lift status,
+  widgets, cheaper than OpenSnow. Reddit threads didn't come up in search.
+
+## Next session
+
+1. Owner: fix the GitHub ↔ Cloudflare link (above), set up Strava (README), and check the Roads banner on a
+   snowy weekend morning. Ask how the live delays and Ski day felt.
+2. `npx wrangler tail`: confirm `roads/0..3` and the forecast stages stay under the CPU limit, and that a road
+   alert fires once on a real closure (check `alerts_sent` for `road:%`).
+3. Ideas not built: **bluebird days** (add `cloud_cover` to the forecast fetch; check the forecast stage's CPU
+   first), the drive home (Sunday eastbound), Kenosha wind, logging COtrip events to tune `drive.ts`, a route
+   picker for custom resorts, auto-tuning `ratio_adj`, pass-aware picks, friend accounts.
+
+---
+
+# Session 3 notes (2026-12-02)
 
 ## Status
 
