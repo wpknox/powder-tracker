@@ -11,6 +11,14 @@ The build follows two claude.ai artifacts; on any question of product direction,
 
 The owner wants it easy to use one-handed on a phone: pin resorts, organize them, save things to check later.
 
+## Deploys: pushing to `main` deploys the live site
+
+Cloudflare Workers Builds is linked to the GitHub repo (`wpknox/powder-tracker`), so every push to `main`
+goes live. Run `npm run ci` before pushing. Cloudflare's settings must be: build command `npm run ci`
+(type check, lint, tests, then `vite build` + the cron wrapper, so a failure stops the deploy) and deploy
+command `npx wrangler deploy`. A plain `vite build` skips `scripts/add-cron.mjs`, and the cron then stops
+silently. Secrets live on the Worker and survive deploys.
+
 ## Verify every change
 
 ```sh

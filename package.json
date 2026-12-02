@@ -13,7 +13,8 @@
     "db:migrate:remote": "wrangler d1 migrations apply powder-tracker --remote",
     "deploy": "npm run build && wrangler deploy",
     "lint": "eslint .",
-    "prepare": "svelte-kit sync || echo ''"
+    "prepare": "svelte-kit sync || echo ''",
+    "ci": "npm run check && npm run lint && npm test && npm run build"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",
