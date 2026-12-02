@@ -92,7 +92,7 @@ export async function load({ params, locals }) {
 		dailyByModel,
 		modes,
 		groups,
-		settings: { inchesPerDriveHour: settings.inchesPerDriveHour, arriveBy: settings.arriveBy },
+		settings: { inchesPerDriveHour: settings.inchesPerDriveHour, arriveBy: settings.arriveBy, leaveResortAt: settings.leaveResortAt },
 		nowHour,
 		vsReality,
 		// Saved notes are personal: viewers never receive them.

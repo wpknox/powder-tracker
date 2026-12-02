@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtClock, parseClock, planDrive, roadSnowDelay } from './drive';
+import { fmtClock, parseClock, planDrive, planHome, roadSnowDelay } from './drive';
 import { driveTip } from './recommend';
 
 const TUE = '2027-01-12';
@@ -57,5 +57,30 @@ describe('when to leave', () => {
 	});
 	it('slows passes by overnight snow', () => {
 		expect([0, 3, 7, 12].map(roadSnowDelay)).toEqual([0, 5, 12, 20]);
+	});
+});
+
+describe('drive home', () => {
+	const SUN = '2027-01-17';
+	const SAT = '2027-01-16';
+	const TUE = '2027-01-19';
+	it('Sunday afternoon eastbound is the slow one', () => {
+		const sun = planHome('breck', 110, { date: SUN, overnightIn: 0 }, '15:30');
+		const sat = planHome('breck', 110, { date: SAT, overnightIn: 0 }, '15:30');
+		const tue = planHome('breck', 110, { date: TUE, overnightIn: 0 }, '15:30');
+		expect(sun.minutes).toBeGreaterThan(sat.minutes);
+		expect(sat.minutes).toBeGreaterThan(tue.minutes);
+		expect(tue.minutes).toBeLessThanOrEqual(120);
+		expect(sun.arrive).toBe(15 * 60 + 30 + sun.minutes);
+	});
+	it('suggests waiting it out when that saves 20+ minutes', () => {
+		const sun = planHome('vail', 150, { date: SUN, overnightIn: 0 }, '15:30');
+		expect(sun.better).not.toBeNull();
+		expect(sun.better!.minutes).toBeLessThanOrEqual(sun.minutes - 20);
+		expect(planHome('vail', 150, { date: TUE, overnightIn: 0 }, '15:30').better).toBeNull();
+	});
+	it('Eldora skips I-70 and barely changes', () => {
+		const p = planHome('eldora', 60, { date: SUN, overnightIn: 0 }, '15:30');
+		expect(p.minutes).toBe(60);
 	});
 });

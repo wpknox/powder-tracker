@@ -28,6 +28,9 @@
 	{#if pick.driveTip}
 		<p class="tip">🚗 {pick.driveTip}</p>
 	{/if}
+	{#if pick.homeTip}
+		<p class="tip">🏠 {pick.homeTip}</p>
+	{/if}
 	{#if pick.whyNot}
 		<p class="why">Why not {pick.whyNot.score.resortName}? {pick.whyNot.reason}</p>
 	{:else if pick.runnerUp}

@@ -112,7 +112,16 @@
 				for each resort (a clear Tuesday) is set with ✎ on {#if owner}<a href={resolve('/manage')}>Organize</a>{:else}Organize{/if}.
 			</p>
 			<p>
-				The drive home isn't counted yet.
+				The drive home is shown but not scored (you'd pay it wherever you go).
+			</p>
+		</details>
+		<details>
+			<summary>What about the drive home?</summary>
+			<p>
+				Set when you usually leave the resort (now {data.leaveResortAt}) on the {#if owner}<a href={resolve('/alerts')}>Alerts</a>{:else}Alerts{/if} tab.
+				Eastbound I-70 backs up from the tunnel and again at Floyd Hill on weekend afternoons, worst on Sundays from about 2 to 6 pm,
+				so each day under “When to leave” shows when you'd get home when it's notably slower than usual, and the pick adds a 🏠 line on
+				weekends. When leaving earlier, or waiting it out until after 6 (après), saves 20+ minutes, it says so.
 			</p>
 		</details>
 		<details id="roads">
@@ -135,7 +144,7 @@
 			<summary>How good are the drive predictions?</summary>
 			<p>
 				They're estimates built from CDOT's usual patterns plus live COtrip closures and chain law for today: expect them to be in the right
-				range, not to the minute. They don't see ordinary slow traffic or Kenosha wind, and the drive home isn't counted yet.
+				range, not to the minute. They don't see ordinary slow traffic or Kenosha wind.
 			</p>
 		</details>
 	</div>

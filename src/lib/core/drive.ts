@@ -2,7 +2,7 @@
 // arrive-by time, and the score uses the predicted drive instead of a fixed one.
 // The delay numbers are estimates from CDOT's published weekend patterns (docs/research/drive-times.md),
 // not measurements: Floyd Hill peaks on weekend mornings, the tunnel a little later, snow slows the passes.
-import { dayType, type DayType } from './time';
+import { dayType, dow, type DayType } from './time';
 import { liveDelay, type RoadEvent, type RoadSeg, type RouteIssue } from './roads';
 
 export type ChokeId = 'canyon' | 'floyd' | 'tunnel' | 'vailpass' | 'berthoud' | 'rabbitears' | 'kenosha' | 'hoosier';
@@ -225,4 +225,77 @@ export function planDrive(resortId: string, baseMin: number, c: Conditions, arri
 	if (other && closed(pick) && !closed(pick === main ? other : main)) pick = pick === main ? other : main;
 	const rest = pick === main ? other : main;
 	return { ...pick, alt: rest ? { route: rest.route, leave: rest.leave, minutes: rest.minutes } : null };
+}
+
+// ---- The drive home ------------------------------------------------------
+// Eastbound I-70 backs up from Silverthorne through the tunnel and again from Idaho Springs over Floyd
+// Hill on weekend afternoons, worst on Sundays from about 2 to 6 pm (CDOT). Estimates, like PEAK above.
+
+/** Eastbound delay (min) on a busy January Sunday, by the hour you reach the choke point. */
+const PEAK_HOME: Partial<Record<ChokeId, Record<number, number>>> = {
+	tunnel: { 12: 0, 13: 5, 14: 15, 15: 25, 16: 30, 17: 25, 18: 12, 19: 5, 20: 0 },
+	floyd: { 12: 0, 13: 5, 14: 15, 15: 25, 16: 35, 17: 30, 18: 18, 19: 8, 20: 0 },
+	kenosha: { 13: 0, 14: 3, 15: 5, 16: 5, 17: 3, 18: 0 },
+	vailpass: { 14: 0, 15: 5, 16: 8, 17: 5, 18: 0 }
+};
+
+/** Sunday is the bad one; Saturday evenings are lighter; holiday Mondays are like Sundays. */
+function homeScale(c: Conditions): number {
+	const month = Number(c.date.slice(5, 7)) - 1;
+	const t = dayType(c.date);
+	let day: number;
+	if (t === 'holiday') day = 1.3;
+	else if (t === 'weekend') day = dow(c.date) === 0 ? 1.2 : 0.7;
+	else day = DAY[t];
+	const storm = 1 + 0.5 * Math.min(1, c.overnightIn / 10);
+	return day * MONTH[month] * storm;
+}
+
+/** Minutes home on a route when leaving the resort at `depart` (minutes after midnight). */
+export function homeMinutes(base: number, route: RouteSpec, depart: number, c: Conditions, liveMin = 0): number {
+	const free = base + route.extra;
+	const scale = homeScale(c);
+	let total = free + liveMin;
+	for (const k of route.chokes) {
+		const peak = PEAK_HOME[k.id];
+		// Choke points come in reverse order on the way home.
+		if (peak) total += curve(peak, depart + (1 - k.at) * free) * scale;
+	}
+	return Math.round(total);
+}
+
+export interface HomePlan {
+	route: string;
+	leave: number;
+	minutes: number;
+	/** Home by, minutes after midnight. */
+	arrive: number;
+	/** Waiting it out (après) or leaving earlier that saves 20+ min, within 1:30–7:30 pm. */
+	better: { leave: number; minutes: number } | null;
+	live: { minutes: number; closed: boolean } | null;
+}
+
+/** The drive home when leaving the resort at `leaveAt` ("15:30"). Takes the quicker route. */
+export function planHome(resortId: string, baseMin: number, c: Conditions, leaveAt: string): HomePlan {
+	const depart = parseClock(leaveAt);
+	const routes = ROUTES[resortId] ?? [{ name: '', extra: 0, chokes: [], roads: [] }];
+	const plans = routes.map((route) => {
+		const live = c.live?.length ? liveDelay(route.roads, c.live, 'home') : null;
+		const liveMin = live?.minutes ?? 0;
+		const minutes = homeMinutes(baseMin, route, depart, c, liveMin);
+		let better: HomePlan['better'] = null;
+		for (let d = 13 * 60 + 30; d <= 19 * 60 + 30; d += STEP) {
+			const m = homeMinutes(baseMin, route, d, c, liveMin);
+			if (m <= minutes - 20 && (!better || m < better.minutes)) better = { leave: d, minutes: m };
+		}
+		return {
+			route: route.name,
+			leave: depart,
+			minutes,
+			arrive: depart + minutes,
+			better,
+			live: live?.issues.length ? { minutes: live.minutes, closed: live.closed } : null
+		};
+	});
+	return plans.reduce((a, b) => (b.minutes < a.minutes ? b : a), plans[0]);
 }

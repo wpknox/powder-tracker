@@ -5,7 +5,7 @@ import { dayName, dayType, fmtDrive, relDay, weekendDates, type DayType } from '
 
 export { weekendDates };
 import { round1 } from './snow';
-import { fmtClock, planDrive, type DrivePlan } from './drive';
+import { fmtClock, planDrive, planHome, type DrivePlan, type HomePlan } from './drive';
 import { kindLabel, type RoadEvent } from './roads';
 import { medianDepth, skiDay, type ResortConditions, type SkiDay } from './skiday';
 
@@ -29,6 +29,8 @@ export interface DayScore {
 	dayType: DayType;
 	/** When to leave to arrive by the owner's time, with predicted traffic. */
 	drive: DrivePlan;
+	/** The drive home leaving at the owner's usual time (shown, not scored). */
+	home?: HomePlan;
 	/** Clear sky after fresh snow (set by the page loader from NWS sky cover). */
 	bluebird?: boolean;
 	/** Strongest gust in ski hours, for the wind-hold tag. */
@@ -77,7 +79,7 @@ function snowQuality(day: DaySummary, base: number, parts: ScorePart[]): number 
 export function scoreDay(
 	resort: Pick<Resort, 'id' | 'name' | 'drive_min' | 'crowd' | 'acres'>,
 	day: DaySummary,
-	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'>,
+	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'> & Partial<Pick<Settings, 'leaveResortAt'>>,
 	/** Live road events; only pass them when `day` is today. */
 	live?: RoadEvent[]
 ): DayScore {
@@ -126,7 +128,10 @@ export function scoreDay(
 		crowdPct,
 		dayType: dt,
 		drive,
-		gustMph: day.gustMph
+		gustMph: day.gustMph,
+		home: settings.leaveResortAt
+			? planHome(resort.id, resort.drive_min, { date: day.date, overnightIn: day.overnight, live }, settings.leaveResortAt)
+			: undefined
 	};
 }
 
@@ -139,6 +144,8 @@ export interface PowderPick {
 	chips: string[];
 	/** "Leave earlier and save 40 min" or "Take 285", when either applies. */
 	driveTip: string | null;
+	/** The drive home, when it's worth a mention (weekends, holidays, or a better time to leave). */
+	homeTip: string | null;
 	/** Which window it was picked for: the weekend pick ranks by Ski day. */
 	window: PickWindow;
 }
@@ -155,6 +162,18 @@ export function driveTip(d: DrivePlan): string | null {
 	}
 	if (d.early) tips.push(`Leave at ${fmtClock(d.early.leave)} and it's ${fmtDrive(d.early.minutes)} in the car instead of ${fmtDrive(d.minutes)}.`);
 	return tips.join(' ') || null;
+}
+
+/** "Home by 6:05 pm (2 h 35 m). Wait till 6:15 pm and it's 1 h 50 m." */
+export function homeTip(h: HomePlan | undefined): string | null {
+	if (!h) return null;
+	let tip = `Leaving at ${fmtClock(h.leave)}: home by ${fmtClock(h.arrive)} (${fmtDrive(h.minutes)}).`;
+	if (h.better) {
+		const when = h.better.leave > h.leave ? `Wait till ${fmtClock(h.better.leave)} (après?)` : `Leave by ${fmtClock(h.better.leave)}`;
+		tip += ` ${when} and it's ${fmtDrive(h.better.minutes)}.`;
+	}
+	if (h.live?.closed) tip += ' A road on the way home is closed right now.';
+	return tip;
 }
 
 /** Days worth considering: today until ~10 am, then the next two days. */
@@ -194,7 +213,7 @@ export const DATES_FOR: Record<PickWindow, (nowHour: string, days: DaySummary[])
 export function bestPerResort(
 	resorts: Pick<Resort, 'id' | 'name' | 'drive_min' | 'crowd' | 'acres'>[],
 	summaries: Record<string, Summary | null>,
-	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'>,
+	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'> & Partial<Pick<Settings, 'leaveResortAt'>>,
 	nowHour: string,
 	window: PickWindow = 'soon',
 	extra: { live?: RoadEvent[]; conds?: Record<string, ResortConditions> } = {}
@@ -282,5 +301,5 @@ export function makePick(
 	if (top.overnight >= 0.5) chips.push(`${Math.round(top.overnight)}″ overnight`);
 	const via = top.drive.route === 'US-285' ? ' via 285' : '';
 	chips.push(crowdChip(top.crowdPct), `Leave ${fmtClock(top.drive.leave)}`, `${fmtDrive(top.drive.minutes)} drive${via}`);
-	return { best: top, runnerUp, whyNot, headline: headlineFor(top, today, window), chips, driveTip: driveTip(top.drive), window };
+	return { best: top, runnerUp, whyNot, headline: headlineFor(top, today, window), chips, driveTip: driveTip(top.drive), homeTip: top.home && (top.home.better || top.dayType !== 'midweek') ? homeTip(top.home) : null, window };
 }

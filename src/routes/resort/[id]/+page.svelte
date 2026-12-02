@@ -10,8 +10,8 @@
 	import Sparkline from '#lib/components/Sparkline.svelte';
 	import { MODEL_LABEL, fmtIn, type HourMode } from '#lib/core/snow.ts';
 	import type { ModelKey } from '#lib/core/types.ts';
-	import { scoreDay, tierFor, TIER_LABEL, candidateDates, driveTip } from '#lib/core/recommend.ts';
-	import { fmtClock, parseClock, planDrive } from '#lib/core/drive.ts';
+	import { scoreDay, tierFor, TIER_LABEL, candidateDates, driveTip, homeTip } from '#lib/core/recommend.ts';
+	import { fmtClock, parseClock, planDrive, planHome } from '#lib/core/drive.ts';
 	import { conditionText, kindLabel } from '#lib/core/roads.ts';
 	import { skiDay } from '#lib/core/skiday.ts';
 	import { freshFor, isBluebird, snowLine, windLevel, WIND_TEXT } from '#lib/core/mountain.ts';
@@ -57,7 +57,10 @@
 	const leaveDays = $derived(
 		(s?.days ?? [])
 			.filter((d) => d.date >= today)
-			.map((d) => ({ d, plan: planDrive(r.id, r.drive_min, { date: d.date, overnightIn: d.overnight, live: liveFor(d.date) }, arriveBy) }))
+			.map((d) => {
+				const c = { date: d.date, overnightIn: d.overnight, live: liveFor(d.date) };
+				return { d, plan: planDrive(r.id, r.drive_min, c, arriveBy), home: planHome(r.id, r.drive_min, c, data.settings.leaveResortAt) };
+			})
 			.filter((x) => x.d.date !== today || x.plan.leave > nowMin)
 			.slice(0, 7)
 	);
@@ -270,6 +273,7 @@
 							<b>Leave {fmtClock(selDrive.leave)}</b> to arrive by {fmtClock(arrive)}:
 							{fmtDrive(selDrive.minutes)}{selDrive.route ? ` via ${selDrive.route}` : ''}{selDrive.minutes - r.drive_min >= 10 ? ` (usually ${fmtDrive(r.drive_min)})` : ''}.
 							{#if driveTip(selDrive)}<span class="muted">{driveTip(selDrive)}</span>{/if}
+							{#if selScore?.home}<br /><span class="muted">🏠 {homeTip(selScore.home)}</span>{/if}
 						</div>
 					{/if}
 					{#if selScore}
@@ -324,7 +328,7 @@
 			{/if}
 		</div>
 		<ul class="card leave">
-			{#each leaveDays as { d, plan } (d.date)}
+			{#each leaveDays as { d, plan, home } (d.date)}
 				{@const wk = dayType(d.date) === 'weekend' || dayType(d.date) === 'holiday'}
 				<li>
 					<button class="leave-row" class:wk aria-pressed={selected === d.date} onclick={() => pickDay(d.date)}>
@@ -333,6 +337,9 @@
 						<span class="lt"><b class="mono">{fmtClock(plan.leave)}</b><span class="muted">{fmtDrive(plan.minutes)}{plan.route === 'US-285' ? ' · 285' : ''}</span></span>
 					</button>
 					{#if plan.early}<span class="lnote">or {fmtClock(plan.early.leave)} → {fmtDrive(plan.early.minutes)}</span>{/if}
+					{#if home.minutes - r.drive_min >= 15}
+						<span class="lnote">Home {fmtClock(home.arrive)} ({fmtDrive(home.minutes)}){home.better ? ` · or leave ${fmtClock(home.better.leave)} → ${fmtDrive(home.better.minutes)}` : ''}</span>
+					{/if}
 				</li>
 			{/each}
 		</ul>

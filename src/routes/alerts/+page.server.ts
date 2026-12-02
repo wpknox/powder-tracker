@@ -42,7 +42,8 @@ export const actions = {
 			alertObsIn: num(f.get('alertObsIn'), 1, 48, 4),
 			inchesPerDriveHour: num(f.get('inchesPerDriveHour'), 0, 20, 2),
 			homeLabel: String(f.get('homeLabel') ?? 'Home').slice(0, 40) || 'Home',
-			arriveBy: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(f.get('arriveBy'))) ? String(f.get('arriveBy')) : '08:30'
+			arriveBy: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(f.get('arriveBy'))) ? String(f.get('arriveBy')) : '08:30',
+			leaveResortAt: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(f.get('leaveResortAt'))) ? String(f.get('leaveResortAt')) : '15:30'
 		});
 		return { saved: true };
 	},

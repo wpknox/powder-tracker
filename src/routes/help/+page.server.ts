@@ -10,6 +10,7 @@ export async function load() {
 		alertForecastLowIn: s.alertForecastLowIn,
 		alertObsIn: s.alertObsIn,
 		home: s.homeLabel,
-		arriveBy: fmtClock(parseClock(s.arriveBy))
+		arriveBy: fmtClock(parseClock(s.arriveBy)),
+		leaveResortAt: fmtClock(parseClock(s.leaveResortAt))
 	};
 }

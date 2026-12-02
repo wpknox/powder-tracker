@@ -171,6 +171,8 @@ export interface Settings {
 	inchesPerDriveHour: number;
 	/** When you want to arrive at the resort, local "HH:MM". Leave times are worked back from it. */
 	arriveBy: string;
+	/** When you usually leave the resort, local "HH:MM", for the drive home. */
+	leaveResortAt: string;
 	ntfyTopic: string;
 	ntfyServer: string;
 	alertForecastIn: number;
@@ -184,6 +186,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	homeLabel: 'Uptown',
 	inchesPerDriveHour: 2,
 	arriveBy: '08:30',
+	leaveResortAt: '15:30',
 	ntfyTopic: '',
 	ntfyServer: 'https://ntfy.sh',
 	alertForecastIn: 6,

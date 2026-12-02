@@ -64,8 +64,9 @@
 				<label class="field">Home<input name="homeLabel" value={s.homeLabel} maxlength="40" /></label>
 				<label class="field">An extra hour of driving is worth (in)<input type="number" name="inchesPerDriveHour" min="0" max="20" step="0.5" value={s.inchesPerDriveHour} /></label>
 				<label class="field">Arrival time<input type="time" name="arriveBy" value={s.arriveBy} step="300" /></label>
+				<label class="field">Leave the resort<input type="time" name="leaveResortAt" value={s.leaveResortAt} step="300" /></label>
 			</div>
-			<p class="muted small">Each resort shows when to leave to arrive by this time, with traffic for that day. Normal drive times per resort are on the Organize page.</p>
+			<p class="muted small">Each resort shows when to leave to arrive by this time, and when you'd get home leaving at the second, with traffic for that day. Normal drive times per resort are on the Organize page.</p>
 		</div>
 
 		<button class="btn accent">Save settings</button>

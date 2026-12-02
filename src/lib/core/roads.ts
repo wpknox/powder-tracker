@@ -233,8 +233,13 @@ export const SEVERITY: Record<RoadKind, number> = { closure: 4, chain: 3, incide
  */
 export const LIVE_DELAY: Record<RoadKind, number> = { closure: 60, chain: 25, incident: 10, traction: 8, condition: 5 };
 
-export function liveDelay(segs: RoadSeg[], events: RoadEvent[]): { minutes: number; closed: boolean; issues: RouteIssue[] } {
-	const issues = issuesOn(segs, events).filter((i) => i.outbound);
+export function liveDelay(
+	segs: RoadSeg[],
+	events: RoadEvent[],
+	/** 'up': the drive to the resort; 'home': the other direction. Two-way events count for both. */
+	leg: 'up' | 'home' = 'up'
+): { minutes: number; closed: boolean; issues: RouteIssue[] } {
+	const issues = issuesOn(segs, events).filter((i) => (leg === 'up' ? i.outbound : !i.outbound || i.event.dir === 'both'));
 	let conditions = 0;
 	let minutes = 0;
 	for (const i of issues) {
