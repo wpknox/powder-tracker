@@ -38,6 +38,11 @@
 <svelte:head><title>Glance · Powder Report</title></svelte:head>
 
 <div class="page glance">
+	<!-- The standard header: its top padding keeps content below the phone's status bar / notch. -->
+	<header class="page-head">
+		<span class="eyebrow">{data.newestFetch ? `Updated ${ago(data.newestFetch)}` : 'Powder Report'}</span>
+		<h1>Glance</h1>
+	</header>
 	{#if !data.hasData}
 		<p class="card">No forecast yet.</p>
 	{:else}
@@ -73,9 +78,7 @@
 			{/if}
 		</a>
 
-		<p class="foot">
-			{#if data.newestFetch}Updated {ago(data.newestFetch)} · {/if}<a href={resolve('/')}>Full forecast</a>
-		</p>
+		<p class="foot"><a href={resolve('/')}>Full forecast</a></p>
 	{/if}
 </div>
 
@@ -84,6 +87,9 @@
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
+	}
+	.glance > .page-head {
+		margin-bottom: -4px;
 	}
 	.pick {
 		display: grid;
