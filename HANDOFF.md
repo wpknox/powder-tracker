@@ -1,11 +1,32 @@
-# Handoff — 2026-12-02 (end of session 4)
+# Handoff — 2026-12-02 (session 5: review and docs)
 
 ## Status
 
-**Live** at https://powder-tracker.misty-cell-863d.workers.dev, version `7747f281` (manual `npx wrangler deploy`
-after `npm run ci`, which the owner OK'd while auto-deploy is broken). Remote D1 has migrations 0003 (webcam
-links) and 0004 (`ski_days.strava_id`). Both crons are deployed: `*/5` (forecast ingest) and `2-59/5` (roads).
-`npm run ci`: 0 type errors, lint clean, 76 tests, build OK.
+**Live** at https://powder-tracker.misty-cell-863d.workers.dev, version `7197c0b5` (friend accounts, deployed by
+hand at 22:21 UTC). Session 5's changes below are **not deployed** yet. Remote D1 has every migration through
+**0007** (`friends`). Both crons are deployed: `*/5` (forecast ingest) and `2-59/5` (roads).
+`npm run ci`: 0 type errors, lint clean, 105 tests, build OK.
+
+## Session 5 (2026-12-02): code review, bug fixes, docs
+
+- **Review of session 4's code.** Default SonarJS (`npm run lint`) was already clean. With *every* SonarJS rule
+  on, the hits were style rules outside the Sonar way profile, plus one real one: `makePick` took an unused
+  `resorts` argument (removed, 9 call sites).
+- **Behavior-neutral cleanups:** misplaced JSDoc in `drive.ts`/`roads.ts`; one `sha256` (in `friends.ts`) for both
+  the role and friend cookies; a no-op filter in `getConditions`; one clock read in the resort loader; Organize's
+  two confirm-then-save handlers share a `confirmed()` helper.
+- **Bugs fixed (with tests):**
+  1. `maybeBlackout` missed the Saturday after Thanksgiving (docs said Fri–Sat).
+  2. Strava sync read only the first 100 activities (all sports) after the season start, so a busy fall could
+     hide ski days for good. It now pages (`morePages`, 100 per page, up to 10 pages).
+  3. Ski day's "Last 7 days" summed 8 days of SNOTEL; `getConditions` now reads the 7 days before today.
+  4. Login's `?next=` accepted `/\host` (some browsers read it as another site). `safeNext()` in `access.ts`.
+- **Not changed (a design question for the owner):** the drive home doesn't switch away from a closed route
+  the way the drive up does.
+- **Docs:** README (Glance, Me, passes, Kenosha wind, road history, season stats, two crons, lint/ci, deploy
+  caveat), FAQ (card tags, road alerts, stale "doesn't see Kenosha wind", entries moved to the right sections),
+  CLAUDE.md (manual deploys for now, layout, both crons). American spelling throughout (behavior, favorites,
+  colored, canceled, neighbor, meters, modeled, afterward).
 
 **Auto-deploy from GitHub still doesn't fire.** Pushing `51a37d4` produced no check run and the repo has no
 webhooks, so the Cloudflare GitHub app isn't connected to this repo. Owner to-do: GitHub → Settings →
@@ -270,14 +291,14 @@ site (it was tested locally only).
 - **The passcode stays out of the repo.** The owner hasn't chosen one yet. Never write it to a file, a
   commit, a command-line argument or chat. `npx wrangler secret put APP_PASSCODE` prompts for it with
   hidden input, so the owner types it there and nowhere else. For local tests use throwaway values in
-  `.dev.vars` (git-ignored) and delete the file afterwards.
+  `.dev.vars` (git-ignored) and delete the file afterward.
 
 ## Lint / SonarQube cleanup (2026-12-02)
 
 `npm run lint` (ESLint 10 + eslint-plugin-sonarjs + typescript-eslint + eslint-plugin-svelte; config in
 `eslint.config.js`) went from 76 problems to 0. It's the same SonarJS engine as the owner's VS Code
 extension, so their editor warnings should mostly be gone; `.svelte` and CSS coverage may differ a little.
-- Split the long functions into named helpers with no change in behaviour: `runStage` (one function per
+- Split the long functions into named helpers with no change in behavior: `runStage` (one function per
   stage), `evaluateAlerts` (three rules plus a digest), `buildSummary` (`buildDay`), `scoreDay`/`makePick`,
   SNOTEL parsing, GPX parsing, and the resort page loader. New test for `deltaText`; 50 tests pass.
 - Deprecated Kit APIs replaced: `invalidateAll` → `refreshAll`, `json()` → `Response.json()`. Internal

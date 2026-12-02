@@ -11,13 +11,17 @@ The build follows two claude.ai artifacts; on any question of product direction,
 
 The owner wants it easy to use one-handed on a phone: pin resorts, organize them, save things to check later.
 
-## Deploys: pushing to `main` deploys the live site
+## Deploys: pushing to `main` is meant to deploy the live site
 
-Cloudflare Workers Builds is linked to the GitHub repo (`wpknox/powder-tracker`), so every push to `main`
-goes live. Run `npm run ci` before pushing. Cloudflare's settings must be: build command `npm run ci`
+Cloudflare Workers Builds is meant to be linked to the GitHub repo (`wpknox/powder-tracker`), so every push to
+`main` goes live. Run `npm run ci` before pushing. Cloudflare's settings must be: build command `npm run ci`
 (type check, lint, tests, then `vite build` + the cron wrapper, so a failure stops the deploy) and deploy
 command `npx wrangler deploy`. A plain `vite build` skips `scripts/add-cron.mjs`, and the cron then stops
 silently. Secrets live on the Worker and survive deploys.
+
+**As of 2026-12-02 the GitHub link isn't working** (no check runs, no webhooks), so a push does not deploy.
+Until the owner fixes it (steps in `HANDOFF.md`), deploys are manual (`npm run ci && npx wrangler deploy`, then
+`npm run db:migrate:remote` if a migration was added): ask the owner before running them.
 
 ## Verify every change
 
@@ -30,9 +34,13 @@ UI changes: screenshot at 390×844 with Playwright, saving under `.playwright-mc
 
 ## Layout
 
-- `src/lib/core/`: pure forecast, scoring, alert, SNOTEL and GPX logic. Change behaviour here, with tests.
-- `src/lib/server/`: D1 access (`db.ts`), external APIs (`sources.ts`), staged ingest (`ingest.ts`), passcodes (`auth.ts`).
-- `src/routes/`: pages; each `+page.server.ts` reads D1 only and never calls external APIs, except the form actions on `/manage` and `/alerts`.
+- `src/lib/core/`: pure logic with tests: forecast and snow ratio, scoring (`recommend.ts`, `skiday.ts`), drive and
+  roads (`drive.ts`, `roads.ts`), passes, alerts, SNOTEL, GPX, Strava mapping, season stats, friends, access rules.
+  Change behavior here, with tests.
+- `src/lib/server/`: D1 access (`db.ts`), external APIs (`sources.ts`), staged ingest (`ingest.ts`), passcodes and
+  friend cookies (`auth.ts`), Strava OAuth and sync (`strava.ts`).
+- `src/routes/`: pages; each `+page.server.ts` reads D1 only and never calls external APIs, except the form actions
+  on `/manage`, `/alerts` and `/days` (Strava), plus `/days/strava` (OAuth) and `/api/refresh`.
 
 ## Gotchas (SvelteKit 3 / Vite 8 / adapter-cloudflare 9)
 
@@ -53,7 +61,7 @@ UI changes: screenshot at 390×844 with Playwright, saving under `.playwright-mc
 ## Cron and the CPU budget
 
 - The adapter has no `scheduled()`. `scripts/add-cron.mjs` runs after `vite build`, writes a wrapper `entry.js` that POSTs to `/api/cron` with a per-isolate token, and repoints the generated wrangler config's `main`. The POST carries an `origin` header so SvelteKit's CSRF check passes; keep it.
-- Local cron test: `npm run preview`, then `curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"`. The old `/__scheduled` path 404s.
+- Two crons: `*/5` (forecast ingest) and `2-59/5` (`ROADS_CRON`: COtrip feeds, Kenosha wind). Local test: `npm run preview`, then `curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"` (or `cron=2-59/5+*+*+*+*` for roads). The old `/__scheduled` path 404s.
 - The free plan allows 10 ms CPU per invocation, so ingest is split into 12 five-minute slots (`STAGES` in `ingest.ts`), each doing one small job over a third of the resorts. Put new background work in its own slot or batch.
 
 ## Forecast-data facts the code depends on

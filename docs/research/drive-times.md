@@ -15,7 +15,7 @@ skipping the Eisenhower Tunnel (Winter Park, Eldora) wins, and say when US-285 b
 | Steamboat | tunnel, Silverthorne, CO-9, US-40; or US-40 via Berthoud | long either way |
 | Breck / Keystone / A-Basin (alternative) | US-285 over Kenosha Pass, Fairplay, CO-9 over Hoosier Pass | Kenosha wind closures; Hoosier closures |
 
-So delay can be modelled per **segment** (Floyd Hill → Empire, Empire → tunnel, tunnel → Silverthorne, Vail Pass,
+So delay can be modeled per **segment** (Floyd Hill → Empire, Empire → tunnel, tunnel → Silverthorne, Vail Pass,
 285 corridor) and each resort's drive = the sum of its segments. Winter Park and Eldora skipping the tunnel then
 falls out on its own: on a tunnel-metering Saturday they pick up no tunnel delay.
 
