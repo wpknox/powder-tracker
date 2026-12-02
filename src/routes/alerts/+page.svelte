@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { ago } from '#lib/format.ts';
 
@@ -95,6 +96,8 @@
 			<label class="field">A lift ticket is worth (in of snow)<input type="number" name="ticketIn" min="0" max="30" step="0.5" value={s.ticketIn} /></label>
 		</div>
 
+		<a class="card friendslink" href={resolve('/friends')}>👥 Friends: give each friend their own code, pins and passes →</a>
+
 		<button class="btn accent">Save settings</button>
 	</form>
 
@@ -126,6 +129,13 @@
 </div>
 
 <style>
+	.friendslink {
+		display: block;
+		font-weight: 700;
+		font-size: 14px;
+		color: var(--ink);
+		text-decoration: none;
+	}
 	h2.display {
 		font-size: 18px;
 	}

@@ -81,7 +81,7 @@
 		const body = new FormData();
 		body.set('id', id);
 		body.set('pinned', pinned ? '1' : '0');
-		const ok = await fetch('?/pin', { method: 'POST', body, headers: { 'x-sveltekit-action': 'true' } })
+		const ok = await fetch(data.role === 'friend' ? '/me?/pin' : '?/pin', { method: 'POST', body, headers: { 'x-sveltekit-action': 'true' } })
 			.then(async (res) => res.ok && ((await res.json()) as { type: string }).type === 'success')
 			.catch(() => false);
 		// Keep the override on success: it is what the server now holds, even if the refetch lags.
@@ -179,7 +179,7 @@
 				showSki={when === 'weekend'}
 				pass={data.cards[r.id]?.pass ?? null}
 				weekend={when === 'weekend' ? (data.cards[r.id]?.weekendSnow ?? null) : null}
-				onpin={owner ? togglePin : undefined}
+				onpin={owner || data.role === 'friend' ? togglePin : undefined}
 			/>
 		{:else}
 			<div class="card empty">

@@ -3,7 +3,7 @@ import { db, getConditions, getGroups, getPassAccess, getPassWind, getResort, ge
 import { medianDepth } from '#lib/core/skiday.ts';
 import { issuesOn, liveEvents, roadsFetchedAt } from '#lib/core/roads.ts';
 import { routeRoads } from '#lib/core/drive.ts';
-import { accessPart } from '#lib/core/passes.ts';
+import { accessPart, type Access } from '#lib/core/passes.ts';
 import { buildHours, type HourMode } from '#lib/core/snow.ts';
 import { addDays, nowLocalHour } from '#lib/core/time.ts';
 import type { Hour, ModelKey } from '#lib/core/types.ts';
@@ -31,8 +31,10 @@ function dailyTotals(hrs: Hour[], today: string): Record<string, number> {
 }
 
 export async function load({ params, locals }) {
-	const resort = await getResort(params.id);
-	if (!resort) error(404, 'Resort not found');
+	const found = await getResort(params.id);
+	if (!found) error(404, 'Resort not found');
+	// A friend sees their own pin, not the owner's.
+	const resort = locals.friend ? { ...found, pinned: locals.friend.pins.includes(found.id) } : found;
 	const [state, blob, groups, settings, roadSnaps] = await Promise.all([
 		getState(resort.id),
 		latestForecast(resort.id),
@@ -48,8 +50,10 @@ export async function load({ params, locals }) {
 	const nowHour = nowLocalHour(resort.tz);
 	const today = nowHour.slice(0, 10);
 	// Pass cost for this resort; personal, so owner only.
-	const access = locals.role === 'owner' ? ((await getPassAccess([resort], settings.passes, today))[resort.id] ?? null) : null;
-	const pass = accessPart(access, settings.ticketIn, (id) => groups.find((g) => g.id === id)?.name ?? 'pass');
+	let access: Access | null = null;
+	if (locals.role === 'owner') access = (await getPassAccess([resort], settings.passes, today))[resort.id] ?? null;
+	else if (locals.friend) access = (await getPassAccess([resort], locals.friend.passes, today, false))[resort.id] ?? null;
+	const pass = accessPart(access, locals.friend ? locals.friend.ticketIn : settings.ticketIn, (id) => groups.find((g) => g.id === id)?.name ?? 'pass');
 
 	// Hourly next 72 h and daily totals per model, for the comparison toggle.
 	const modes: HourMode[] = ['blend', ...((blob ? Object.keys(blob.models) : []) as ModelKey[])];

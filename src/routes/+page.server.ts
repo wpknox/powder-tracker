@@ -1,16 +1,19 @@
 import { fail } from '@sveltejs/kit';
-import { db, getConditions, getGroups, getPassAccess, getPassWind, getResorts, getRoadSnaps, getSettings, getStates } from '#lib/server/db.ts';
+import { db, getConditions, getGroups, getPassAccess, getPassWind, withFriendPins, getResorts, getRoadSnaps, getSettings, getStates } from '#lib/server/db.ts';
 import { corridorIssues, liveEvents, roadsFetchedAt } from '#lib/core/roads.ts';
 import { bluebirdDates } from '#lib/core/mountain.ts';
 import { routeRoads } from '#lib/core/drive.ts';
-import { accessTag } from '#lib/core/passes.ts';
+import { accessTag, type Access } from '#lib/core/passes.ts';
 import { bestPerResort, weekendDates, windowSnow } from '#lib/core/recommend.ts';
 import { nowLocalHour } from '#lib/core/time.ts';
 
 const HOME_TZ = 'America/Denver';
 
 export async function load({ locals }) {
-	const [resorts, groups, states, settings, roadSnaps] = await Promise.all([getResorts(), getGroups(), getStates(), getSettings(), getRoadSnaps()]);
+	const [allResorts, groups, states, settings, roadSnaps] = await Promise.all([getResorts(), getGroups(), getStates(), getSettings(), getRoadSnaps()]);
+	// A friend sees their own pins and gets picks for their own passes.
+	const friend = locals.friend;
+	const resorts = friend ? withFriendPins(allResorts, friend.pins) : allResorts;
 	const nowHour = nowLocalHour(HOME_TZ);
 	const summaries = Object.fromEntries(resorts.map((r) => [r.id, states[r.id]?.summary ?? null]));
 	const live = liveEvents(roadSnaps, Date.now());
@@ -18,11 +21,14 @@ export async function load({ locals }) {
 	const byId = new Map(resorts.map((r) => [r.id, r]));
 	const segsFor = (id: string) => routeRoads(byId.get(id) ?? id);
 	const conds = await getConditions(resorts, states, nowHour.slice(0, 10));
-	// Passes are personal (they show days skied): only the owner's picks count them.
+	// Passes are personal (they show days skied): the owner's picks count theirs, a friend's their own, viewers none.
 	const owner = locals.role === 'owner';
-	const access = owner ? await getPassAccess(resorts, settings.passes, nowHour.slice(0, 10)) : {};
+	let access: Record<string, Access | null> = {};
+	if (owner) access = await getPassAccess(resorts, settings.passes, nowHour.slice(0, 10));
+	else if (friend) access = await getPassAccess(resorts, friend.passes, nowHour.slice(0, 10), false);
+	const ticketIn = friend ? friend.ticketIn : settings.ticketIn;
 	const groupName = (id: number) => groups.find((g) => g.id === id)?.name ?? 'pass';
-	const extra = { live, conds, access, ticketIn: settings.ticketIn, groupName, wind: await getPassWind() };
+	const extra = { live, conds, access, ticketIn, groupName, wind: await getPassWind() };
 	const best = bestPerResort(resorts, summaries, settings, nowHour, 'soon', extra);
 	const bestWeekend = bestPerResort(resorts, summaries, settings, nowHour, 'weekend', extra);
 	// Bluebird: NWS says mostly clear on a day with fresh snow.

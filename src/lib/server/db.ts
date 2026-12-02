@@ -249,13 +249,15 @@ export async function getConditions(
 export async function getPassAccess(
 	resorts: Pick<Resort, 'id' | 'groups'>[],
 	passes: PassRule[],
-	today: string
+	today: string,
+	/** Count limited-pass days from My days (the owner's log); friends have no log, so all their days are left. */
+	countUsed = true
 ): Promise<Record<string, Access | null>> {
 	if (!passes.length) return {};
 	const limited = passes.filter((p) => p.days !== null).map((p) => p.group);
 	const unlimited = passes.filter((p) => p.days === null).map((p) => p.group);
 	const used: Record<number, number> = {};
-	if (limited.length) {
+	if (limited.length && countUsed) {
 		const q = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 		const rows = await db()
 			.prepare(
@@ -302,4 +304,89 @@ export async function getPassWind(): Promise<Record<string, PassGust>> {
 	const w = await getKV<{ fetchedAt: string; byDate: Record<string, PassGust> }>('_wind:kenosha');
 	if (!w || Date.now() - Date.parse(w.fetchedAt) > 6 * 3_600_000) return {};
 	return w.byDate;
+}
+
+// ---- Friends ---------------------------------------------------------------
+
+export interface Friend {
+	id: number;
+	name: string;
+	pins: string[];
+	passes: PassRule[];
+	ticketIn: number;
+	createdAt: string;
+	lastSeen: string | null;
+}
+
+interface FriendRow {
+	id: number;
+	name: string;
+	code_hash: string;
+	pins: string;
+	passes: string;
+	ticket_in: number;
+	created_at: string;
+	last_seen: string | null;
+}
+
+const toFriend = (r: FriendRow): Friend => ({
+	id: r.id,
+	name: r.name,
+	pins: parse<string[]>(r.pins) ?? [],
+	passes: parse<PassRule[]>(r.passes) ?? [],
+	ticketIn: r.ticket_in,
+	createdAt: r.created_at,
+	lastSeen: r.last_seen
+});
+
+/** A friend and their code hash (for checking a cookie), or null. */
+export async function getFriendAuth(id: number): Promise<{ friend: Friend; codeHash: string } | null> {
+	const r = await db().prepare('SELECT * FROM friends WHERE id = ?').bind(id).first<FriendRow>();
+	return r ? { friend: toFriend(r), codeHash: r.code_hash } : null;
+}
+
+export async function friendByCode(codeHash: string): Promise<{ id: number; codeHash: string } | null> {
+	const r = await db().prepare('SELECT id, code_hash FROM friends WHERE code_hash = ?').bind(codeHash).first<{ id: number; code_hash: string }>();
+	return r ? { id: r.id, codeHash: r.code_hash } : null;
+}
+
+export async function listFriends(): Promise<Friend[]> {
+	const r = await db().prepare('SELECT * FROM friends ORDER BY name').all<FriendRow>();
+	return r.results.map(toFriend);
+}
+
+export async function createFriend(name: string, codeHash: string, pins: string[]): Promise<void> {
+	await db().prepare('INSERT INTO friends (name, code_hash, pins) VALUES (?, ?, ?)').bind(name, codeHash, JSON.stringify(pins)).run();
+}
+
+export async function setFriendCode(id: number, codeHash: string): Promise<void> {
+	await db().prepare('UPDATE friends SET code_hash = ? WHERE id = ?').bind(codeHash, id).run();
+}
+
+export async function deleteFriend(id: number): Promise<void> {
+	await db().prepare('DELETE FROM friends WHERE id = ?').bind(id).run();
+}
+
+export async function updateFriendPrefs(id: number, p: { pins?: string[]; passes?: PassRule[]; ticketIn?: number }): Promise<void> {
+	const cur = await getFriendAuth(id);
+	if (!cur) return;
+	const f = { ...cur.friend, ...p };
+	await db()
+		.prepare('UPDATE friends SET pins = ?, passes = ?, ticket_in = ? WHERE id = ?')
+		.bind(JSON.stringify(f.pins), JSON.stringify(f.passes), f.ticketIn, id)
+		.run();
+}
+
+/** Record that a friend used the app, at most once an hour (no write on every request). */
+export async function touchFriend(f: Friend): Promise<void> {
+	if (f.lastSeen && Date.now() - Date.parse(`${f.lastSeen}Z`) < 3_600_000) return;
+	await db().prepare("UPDATE friends SET last_seen = datetime('now') WHERE id = ?").bind(f.id).run();
+}
+
+/** Resorts as a friend sees them: their own pins, in their order. */
+export function withFriendPins<T extends { id: string; pinned: boolean; sort_order: number }>(resorts: T[], pins: string[]): T[] {
+	return resorts.map((r) => {
+		const i = pins.indexOf(r.id);
+		return { ...r, pinned: i >= 0, sort_order: i >= 0 ? i + 1 : 999 };
+	});
 }

@@ -55,6 +55,20 @@ when a pull adds a migration.
     shows both picks, top 5 pinned by 72 h snow with weekend totals, and closures/chain law; `refreshAll()`
     on return and every 10 min. Manifest `shortcuts` (Android long-press): /?when=weekend, /glance, /roads,
     /days?add=1 (opens the log form). "Glance view" button at the bottom of Forecast.
+20. **Glance header fix** (owner reported content under the status bar): Glance now uses `.page-head`.
+21. **Friend accounts** (migration **0007** `friends`; owner chose "own code + own pins/passes"):
+    - `src/lib/core/friends.ts` (tested): 16-char codes from a no-lookalike alphabet (≈80 bits, rejection
+      sampling), stored as SHA-256 only; cookie `f.<id>.<sha256(id + code_hash)>`, so Remove or New code
+      signs them out. Login tries owner/viewer passcodes first, then the code (same 1.5 s delay on failure).
+    - Role `friend` in `access.ts`: viewer pages plus `/me` (GET/POST). `locals.friend` set in hooks;
+      `touchFriend` writes `last_seen` at most hourly.
+    - Forecast/resort/Glance loaders swap in the friend's pins (`withFriendPins`) and passes (days not counted:
+      `getPassAccess(..., countUsed=false)`). Pins via ☆ post to `/me?/pin`; never touch `resorts.pinned`.
+    - `/friends` (owner): make code (shown once, share sheet), New code, Remove. Linked from Alerts.
+      Nav for friends: Forecast, Snow obs, Me.
+    - Verified locally end to end (test passcode): friend 200 on /, /glance, /resort, /roads, /me; 403 on
+      /alerts, /days, /saved, /manage, /friends and `/?/pin`; own pins/pass tags differ from the owner's;
+      removal → redirected to login.
 13. `.grid2` in `app.css` used `1fr 1fr`, so inputs overflowed the resort editor on a phone; now `minmax(0, 1fr)`.
 
 ## Session 4 (2026-12-02): what was built
@@ -118,7 +132,7 @@ Strava**; manual deploys are fine.
 2. `npx wrangler tail`: confirm `roads/0..3` and the forecast stages stay under the CPU limit, and that a road
    alert fires once on a real closure (check `alerts_sent` for `road:%`).
 3. Ideas not built: a real iOS widget (would need a native app; Glance is the stand-in), tuning `drive.ts` delays from `road_log` once it has a season's data,
-   Epic/Ikon blackout dates (holiday weekends on limited passes), friend accounts. Watch whether the
+   friends' own ski logs (so limited passes count down for them). Watch whether the
    ratio suggestions look sane once real storms are logged (needs ~4 storms with SNOTEL new snow).
 
 ---

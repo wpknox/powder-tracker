@@ -100,13 +100,16 @@ VIEWER_PASSCODE=...     # optional, for friends: read-only
 npx wrangler secret bulk .dev.vars
 ```
 
-| | Owner (`APP_PASSCODE`) | Viewer (`VIEWER_PASSCODE`) |
-|---|---|---|
-| Forecast, resort pages, Snow obs, Roads, FAQ | ✓ | ✓ |
-| Pin, organize, Refresh, save, groups | ✓ | – |
-| Saved, My days, Alerts (ntfy topic, arrival time), Strava | ✓ | hidden, 403 |
+| | Owner (`APP_PASSCODE`) | Friend (invite code) | Viewer (`VIEWER_PASSCODE`) |
+|---|---|---|---|
+| Forecast, Glance, resort pages, Snow obs, Roads, FAQ | ✓ | ✓ | ✓ |
+| Their own pins and passes (picks fit them), on **Me** | – | ✓ | – |
+| Pin for everyone, organize, Refresh, save, groups | ✓ | – | – |
+| Saved, My days, Alerts (ntfy topic, arrival time), Strava, Friends | ✓ | hidden, 403 | hidden, 403 |
 
-Changing a passcode signs out everyone who used it. Secrets live only in Cloudflare, never in the repo. Each
+**Friends** (Alerts → Friends, `/friends`): make a code per friend; it's shown once (only a hash is stored) and
+they sign in with it on the normal login page. "New code" replaces it; "Remove" signs them out at once. No secret
+to set. Changing a passcode signs out everyone who used it. Secrets live only in Cloudflare, never in the repo. Each
 copy of this app is one person's: someone who wants their own deploys it to their own Cloudflare account and database.
 
 ### Strava sync (optional)
@@ -130,7 +133,6 @@ for `exceeded CPU`), Workers Paid ($5/mo) removes it.
 ## Not built yet (from the doc)
 
 - Resort snow reports are **linked, not scraped** (owner's decision): each resort page links to the official report. Scrapers per resort would be too brittle.
-- Live lift waits, live I-70 travel times (COtrip's speed data isn't in the public feed), and
-  friend accounts (open questions in the doc).
+- Live lift waits and live I-70 travel times (COtrip's speed data isn't in the public feed).
 
 Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), NWS and NRCS SNOTEL. Road data: CDOT COtrip.

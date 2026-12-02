@@ -1,7 +1,8 @@
 import { error, redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { access } from '#lib/core/access.ts';
-import { AUTH_COOKIE, isLocalHost, ownerCode, ownerCodeOk, roleFromCookie } from '#lib/server/auth.ts';
+import { AUTH_COOKIE, isLocalHost, ownerCode, ownerCodeOk, sessionFromCookie } from '#lib/server/auth.ts';
+import { touchFriend } from '#lib/server/db.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const path = event.url.pathname;
@@ -9,6 +10,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (!ownerCode() && isLocalHost(event.url.hostname)) {
 		// Local dev without a passcode: open, as the owner.
 		event.locals.role = 'owner';
+		event.locals.friend = null;
 	} else if (!ownerCodeOk() && path !== '/api/cron') {
 		// Deployed without a (long enough) passcode: fail closed rather than serve your data to anyone.
 		return new Response(
@@ -16,7 +18,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 			{ status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } }
 		);
 	} else {
-		event.locals.role = await roleFromCookie(event.cookies.get(AUTH_COOKIE));
+		const s = await sessionFromCookie(event.cookies.get(AUTH_COOKIE));
+		event.locals.role = s.role;
+		event.locals.friend = s.friend;
+		if (s.friend) await touchFriend(s.friend);
 	}
 
 	const decision = access(path, event.request.method, event.locals.role);

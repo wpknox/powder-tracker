@@ -164,6 +164,14 @@
 			</ul>
 		</details>
 		<details>
+			<summary>Signed in with your own code?</summary>
+			<p>
+				Then the app is set up for you: the <b>Me</b> tab holds your pinned resorts (or tap ☆ on any card) and your passes, and the
+				pick and the “Epic · 2 left” / “🎟 ticket” tags follow them. A limited pass isn't counted down for you, since there's no ski log
+				for friends. Your settings don't change anyone else's.
+			</p>
+		</details>
+		<details>
 			<summary>A quick look, like a widget</summary>
 			<p>
 				<a href={resolve('/glance')}>Glance</a> fits on one screen: the next-3-days and weekend picks, the five snowiest pinned resorts

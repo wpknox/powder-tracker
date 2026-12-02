@@ -4,6 +4,8 @@ declare global {
 		// interface Error {}
 		interface Locals {
 			role: import('#lib/core/access.ts').Role;
+			/** Set when a friend signed in with their own invite code. */
+			friend: import('#lib/server/db.ts').Friend | null;
 		}
 		// interface PageData {}
 		// interface PageState {}

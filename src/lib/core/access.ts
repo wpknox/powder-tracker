@@ -2,9 +2,10 @@
 // - owner: everything. Signs in with APP_PASSCODE.
 // - viewer: reads forecasts only. Signs in with VIEWER_PASSCODE. Never sees personal pages
 //   (Saved, My days, Alerts with the ntfy topic, Organize) and can't change anything.
+// - friend: a viewer with their own invite code, who may also change their own pins and passes (/me).
 // - none: not signed in. Only the login page and the cron hook.
 
-export type Role = 'owner' | 'viewer' | 'none';
+export type Role = 'owner' | 'viewer' | 'friend' | 'none';
 export type Decision = 'allow' | 'login' | 'unauthorized' | 'forbidden';
 
 /** Passcodes shorter than this are refused, so the login can't be guessed quickly. */
@@ -29,7 +30,9 @@ export function access(rawPath: string, method: string, role: Role): Decision {
 	if (role === 'owner') return 'allow';
 	const api = path.startsWith('/api/');
 	if (role === 'none') return api ? 'unauthorized' : 'login';
-	// Viewer: read-only, and only the forecast pages.
+	// A friend's own settings page, the only place they can change anything.
+	if (role === 'friend' && under(path, '/me')) return 'allow';
+	// Viewer and friend: read-only, and only the forecast pages.
 	const read = method === 'GET' || method === 'HEAD';
 	if (read && (path === '/' || VIEWER.some((p) => under(path, p)))) return 'allow';
 	return 'forbidden';

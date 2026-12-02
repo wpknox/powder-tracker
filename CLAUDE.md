@@ -65,7 +65,8 @@ UI changes: screenshot at 390×844 with Playwright, saving under `.playwright-mc
 ## Privacy
 
 The repo is public; each deploy is one owner's. Access rules live in `src/lib/core/access.ts` (tested):
-owner (`APP_PASSCODE`) does everything; viewer (`VIEWER_PASSCODE`) may only GET `/`, `/resort`, `/obs`, `/help`.
+owner (`APP_PASSCODE`) does everything; viewer (`VIEWER_PASSCODE`) may only GET `/`, `/resort`, `/obs`, `/help`, `/roads`, `/glance`;
+a friend (own invite code, `friends` table) gets the viewer pages plus `/me`, and their own pins/passes via `locals.friend`.
 **A new route is owner-only until added to `VIEWER` there; a new personal field must not reach viewer pages**
 (see how the resort page drops `saved` for viewers). Deployed with no passcode, the app fails closed (503).
 

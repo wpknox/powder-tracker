@@ -29,6 +29,15 @@ describe('access', () => {
 		expect(access('/api/refresh', 'POST', 'viewer')).toBe('forbidden');
 		expect(access('/resortx', 'GET', 'viewer')).toBe('forbidden');
 	});
+	it('lets a friend read what a viewer can, and change only their own settings', () => {
+		for (const p of ['/', '/resort/vail', '/roads', '/glance', '/me', '/me/__data.json']) expect(access(p, 'GET', 'friend')).toBe('allow');
+		expect(access('/me', 'POST', 'friend')).toBe('allow');
+		for (const p of ['/alerts', '/days', '/saved', '/manage', '/friends']) expect(access(p, 'GET', 'friend')).toBe('forbidden');
+		expect(access('/', 'POST', 'friend')).toBe('forbidden');
+		expect(access('/mex', 'POST', 'friend')).toBe('forbidden');
+		expect(access('/me', 'GET', 'viewer')).toBe('forbidden');
+		expect(access('/friends', 'POST', 'owner')).toBe('allow');
+	});
 	it('normalizes data requests', () => {
 		expect(routePath('/__data.json')).toBe('/');
 		expect(routePath('/obs/__data.json')).toBe('/obs');
