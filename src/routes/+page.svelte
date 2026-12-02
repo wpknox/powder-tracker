@@ -60,6 +60,9 @@
 		const v = localStorage.getItem('pt.view');
 		const s = localStorage.getItem('pt.sort') as Sort | null;
 		if (localStorage.getItem('pt.when') === 'weekend') when = 'weekend';
+		// App shortcut "This weekend" opens /?when=weekend.
+		const q = new URLSearchParams(location.search).get('when');
+		if (q === 'weekend' || q === 'soon') when = q;
 		if (v && (v === 'all' || v === 'pinned' || data.groups.some((g) => `g:${g.id}` === v))) view = v;
 		if (s) sort = s;
 		if (view === 'pinned' && pinnedCount === 0) view = 'all';
@@ -207,6 +210,7 @@
 
 	<div class="manage">
 		{#if owner}<a class="btn secondary small" href={resolve('/manage')}>Organize resorts</a>{/if}
+		<a class="btn secondary small" href={resolve('/glance')}>Glance view</a>
 		<a class="btn secondary small" href={resolve('/help')}>How it works</a>
 	</div>
 

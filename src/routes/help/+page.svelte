@@ -164,6 +164,14 @@
 			</ul>
 		</details>
 		<details>
+			<summary>A quick look, like a widget</summary>
+			<p>
+				<a href={resolve('/glance')}>Glance</a> fits on one screen: the next-3-days and weekend picks, the five snowiest pinned resorts
+				(next 72 h · weekend) and whether any road to them is closed or under chain law. It refreshes itself every 10 minutes and
+				whenever you come back to it. On Android, long-press the app icon for shortcuts: This weekend, Glance, Roads, Log a ski day.
+			</p>
+		</details>
+		<details>
 			<summary>Wind on Kenosha Pass</summary>
 			<p>
 				US 285 crosses Kenosha Pass, open and high, where wind drifts snow across the road. The app checks the gust forecast for the

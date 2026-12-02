@@ -13,7 +13,7 @@ export const MIN_PASSCODE = 12;
 /** Reachable without signing in. /api/cron has its own per-isolate token. */
 const PUBLIC = ['/login', '/manifest.webmanifest', '/robots.txt', '/api/cron'];
 /** What a viewer may read (GET only). */
-const VIEWER = ['/resort', '/obs', '/help', '/roads'];
+const VIEWER = ['/resort', '/obs', '/help', '/roads', '/glance'];
 
 const under = (path: string, base: string) => path === base || path.startsWith(base + '/');
 

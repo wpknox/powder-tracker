@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { ago } from '#lib/format.ts';
@@ -31,6 +32,11 @@
 		gpx = null;
 		gpxError = '';
 	}
+
+	// App shortcut "Log a ski day" opens /days?add=1.
+	onMount(() => {
+		if (page.url.searchParams.get('add')) open();
+	});
 
 	async function onFile(e: Event) {
 		const file = (e.currentTarget as HTMLInputElement).files?.[0];

@@ -18,7 +18,7 @@ describe('access', () => {
 			expect(access(p, 'POST', 'owner')).toBe('allow');
 	});
 	it('lets a viewer read forecasts only', () => {
-		for (const p of ['/', '/__data.json', '/resort/vail', '/resort/vail/__data.json', '/obs', '/help', '/roads'])
+		for (const p of ['/', '/__data.json', '/resort/vail', '/resort/vail/__data.json', '/obs', '/help', '/roads', '/glance'])
 			expect(access(p, 'GET', 'viewer')).toBe('allow');
 	});
 	it('keeps viewers out of personal pages and away from changes', () => {

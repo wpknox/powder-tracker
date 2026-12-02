@@ -51,6 +51,10 @@ when a pull adds a migration.
 18. **Season stats on My days** (`src/lib/core/season.ts`, tested): days (distinct dates), vertical, powder days
     (SNOTEL 6″+ that morning), average rating, pass use ("Epic 1 of 3", red when used up; counted like the
     picks), days by month, by resort, biggest day and top speed.
+19. **Widget feel**: `/glance` (viewer-allowed, re-exports the Forecast loader so pass data stays owner-only)
+    shows both picks, top 5 pinned by 72 h snow with weekend totals, and closures/chain law; `refreshAll()`
+    on return and every 10 min. Manifest `shortcuts` (Android long-press): /?when=weekend, /glance, /roads,
+    /days?add=1 (opens the log form). "Glance view" button at the bottom of Forecast.
 13. `.grid2` in `app.css` used `1fr 1fr`, so inputs overflowed the resort editor on a phone; now `minmax(0, 1fr)`.
 
 ## Session 4 (2026-12-02): what was built
@@ -113,7 +117,7 @@ Strava**; manual deploys are fine.
    snowy weekend morning. Ask how the live delays and Ski day felt.
 2. `npx wrangler tail`: confirm `roads/0..3` and the forecast stages stay under the CPU limit, and that a road
    alert fires once on a real closure (check `alerts_sent` for `road:%`).
-3. Ideas not built: tuning `drive.ts` delays from `road_log` once it has a season's data,
+3. Ideas not built: a real iOS widget (would need a native app; Glance is the stand-in), tuning `drive.ts` delays from `road_log` once it has a season's data,
    Epic/Ikon blackout dates (holiday weekends on limited passes), friend accounts. Watch whether the
    ratio suggestions look sane once real storms are logged (needs ~4 storms with SNOTEL new snow).
 
