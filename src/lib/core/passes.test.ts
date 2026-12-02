@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accessFor, accessPart, accessTag, seasonStart } from './passes';
+import { accessFor, accessPart, accessTag, blackoutNote, maybeBlackout, seasonStart } from './passes';
 import { bestPerResort, makePick } from './recommend';
 import type { DaySummary, Summary } from './types';
 
@@ -60,5 +60,25 @@ describe('pass-aware pick', () => {
 		expect(run(10, 3)).toBe('copper'); // Epic days used up: +2″ isn't worth a ticket
 		expect(run(18, 3)).toBe('breck'); // +10″ is
 		expect(run(10, 0)).toBe('breck'); // an Epic day left: small cost only
+	});
+});
+
+describe('maybeBlackout', () => {
+	it('flags the usual holiday restrictions only', () => {
+		expect(maybeBlackout('2026-12-27')).toBe(true);
+		expect(maybeBlackout('2027-01-03')).toBe(true);
+		expect(maybeBlackout('2027-01-09')).toBe(false);
+		// MLK 2027 is Mon Jan 18: Sat 16, Sun 17, Mon 18.
+		expect(['2027-01-15', '2027-01-16', '2027-01-17', '2027-01-18'].map(maybeBlackout)).toEqual([false, true, true, true]);
+		// Presidents' Day 2027 is Mon Feb 15.
+		expect(maybeBlackout('2027-02-13')).toBe(true);
+		// Thanksgiving 2026 is Thu Nov 26: Thursday no, Friday yes.
+		expect(maybeBlackout('2026-11-26')).toBe(false);
+		expect(maybeBlackout('2026-11-27')).toBe(true);
+		expect(maybeBlackout('2026-12-22')).toBe(false);
+	});
+	it('only notes it for a limited pass', () => {
+		expect(blackoutNote({ kind: 'pass' }, '2026-12-27', names)).toBeNull();
+		expect(blackoutNote({ kind: 'limited', group: EPIC, days: 3, left: 3 }, '2026-12-27', names)).toMatch(/check your Epic pass/);
 	});
 });

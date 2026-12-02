@@ -28,6 +28,9 @@
 	{#if pick.driveTip}
 		<p class="tip">🚗 {pick.driveTip}</p>
 	{/if}
+	{#if pick.passNote}
+		<p class="tip">🎫 {pick.passNote}</p>
+	{/if}
 	{#if pick.homeTip}
 		<p class="tip">🏠 {pick.homeTip}</p>
 	{/if}

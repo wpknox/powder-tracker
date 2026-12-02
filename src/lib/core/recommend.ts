@@ -1,6 +1,6 @@
 // "Where to go": powder per person, not raw inches. v1 = rules you can read.
 // Every pick explains itself, and every score shows its parts.
-import { accessPart, type Access } from './passes';
+import { accessPart, blackoutNote, type Access } from './passes';
 import type { DaySummary, Range, Resort, Settings, Summary } from './types';
 import { dayName, dayType, fmtDrive, relDay, weekendDates, type DayType } from './time';
 
@@ -32,6 +32,8 @@ export interface DayScore {
 	drive: DrivePlan;
 	/** The drive home leaving at the owner's usual time (shown, not scored). */
 	home?: HomePlan;
+	/** "Holiday: check your Epic pass…" when a limited pass may not cover this date. */
+	passNote?: string;
 	/** Clear sky after fresh snow (set by the page loader from NWS sky cover). */
 	bluebird?: boolean;
 	/** Strongest gust in ski hours, for the wind-hold tag. */
@@ -150,6 +152,8 @@ export interface PowderPick {
 	driveTip: string | null;
 	/** The drive home, when it's worth a mention (weekends, holidays, or a better time to leave). */
 	homeTip: string | null;
+	/** Pass blackout warning for the picked day, if any. */
+	passNote: string | null;
 	/** Which window it was picked for: the weekend pick ranks by Ski day. */
 	window: PickWindow;
 }
@@ -246,6 +250,7 @@ export function bestPerResort(
 			.map((d) => {
 				const sc = scoreDay(r, d, settings, d.date === today ? live : undefined, pass);
 				sc.ski = skiDay(sc, { today, days: s.days, cond: conds[r.id], medianDepth: med });
+				sc.passNote = blackoutNote(access[r.id], d.date, groupName) ?? undefined;
 				return sc;
 			});
 		out[r.id] = scores.toSorted((a, b) => rankValue(b, window) - rankValue(a, window) || b.rawIn - a.rawIn)[0] ?? null;
@@ -313,5 +318,5 @@ export function makePick(
 	if (top.overnight >= 0.5) chips.push(`${Math.round(top.overnight)}″ overnight`);
 	const via = top.drive.route === 'US-285' ? ' via 285' : '';
 	chips.push(crowdChip(top.crowdPct), `Leave ${fmtClock(top.drive.leave)}`, `${fmtDrive(top.drive.minutes)} drive${via}`);
-	return { best: top, runnerUp, whyNot, headline: headlineFor(top, today, window), chips, driveTip: driveTip(top.drive), homeTip: top.home && (top.home.better || top.dayType !== 'midweek') ? homeTip(top.home) : null, window };
+	return { best: top, runnerUp, whyNot, headline: headlineFor(top, today, window), chips, driveTip: driveTip(top.drive), homeTip: top.home && (top.home.better || top.dayType !== 'midweek') ? homeTip(top.home) : null, passNote: top.passNote ?? null, window };
 }

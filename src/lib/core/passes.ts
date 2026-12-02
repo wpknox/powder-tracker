@@ -3,6 +3,7 @@
 // limited pass, each day spends one of N (a small cost, so the unlimited pass wins a tie); off
 // every pass, or once the days are used up, it costs a lift ticket, in inches of snow.
 import type { ScorePart } from './recommend';
+import { addDays, dow, isHoliday } from './time';
 
 export interface PassRule {
 	/** A group id from Organize. */
@@ -56,4 +57,29 @@ export function accessTag(a: Access | null | undefined, groupName: (id: number) 
 export function seasonStart(today: string): string {
 	const y = Number(today.slice(0, 4));
 	return Number(today.slice(5, 7)) >= 8 ? `${y}-08-01` : `${y - 1}-08-01`;
+}
+
+/**
+ * Dates a holiday-restricted Epic or Ikon pass may not cover: Thanksgiving Friday–Saturday, Dec 26 –
+ * Jan 3, and the MLK and Presidents' Day weekends (Sat–Mon). The owner isn't sure which pass tier
+ * they hold, so these are flagged "check your pass", never blocked.
+ */
+export function maybeBlackout(date: string): boolean {
+	const md = date.slice(5);
+	if (md >= '12-26' || md <= '01-03') return true;
+	if (!isHoliday(date)) {
+		// The Saturday and Sunday before a Monday holiday.
+		const d = dow(date);
+		if (d === 6) return isHoliday(addDays(date, 2)) && dow(addDays(date, 2)) === 1;
+		if (d === 0) return isHoliday(addDays(date, 1)) && dow(addDays(date, 1)) === 1;
+		return false;
+	}
+	// Thanksgiving Thursday itself is usually fine; Friday is not; Monday holidays are.
+	return dow(date) !== 4 && md < '12-20';
+}
+
+/** "Holiday: check your Epic pass for blackout dates", for a limited pass on a maybe-blackout date. */
+export function blackoutNote(a: Access | null | undefined, date: string, groupName: (id: number) => string): string | null {
+	if (a?.kind !== 'limited' || !maybeBlackout(date)) return null;
+	return `Holiday: check your ${groupName(a.group)} pass for blackout dates.`;
 }
