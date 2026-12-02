@@ -3,6 +3,7 @@
 // The delay numbers are estimates from CDOT's published weekend patterns (docs/research/drive-times.md),
 // not measurements: Floyd Hill peaks on weekend mornings, the tunnel a little later, snow slows the passes.
 import { dayType, type DayType } from './time';
+import { liveDelay, type RoadEvent, type RoadSeg, type RouteIssue } from './roads';
 
 export type ChokeId = 'canyon' | 'floyd' | 'tunnel' | 'vailpass' | 'berthoud' | 'rabbitears' | 'kenosha' | 'hoosier';
 
@@ -12,32 +13,78 @@ interface RouteSpec {
 	extra: number;
 	/** Where along the free-flow drive (0–1) you reach each choke point. */
 	chokes: { id: ChokeId; at: number }[];
+	/** The roads it uses (COtrip route names and mile points), for live closures and chain law. */
+	roads: RoadSeg[];
 }
 
 const I70 = 'I-70';
 const VIA_285 = 'US-285';
 
 /** Routes for the seeded resorts. Custom resorts get a plain drive with no choke points. */
+// Mile points: I-70 exits are its mile points (C-470 259, Floyd Hill 244–248, Empire 232, tunnel 215,
+// Silverthorne 205, Frisco 203, Copper 195, Vail Pass 181–195, Vail 176). US 40: Empire ~260,
+// Berthoud Pass 236–249, Winter Park ~228, Rabbit Ears 142–157, Steamboat ~135. US 285: C-470 ~250,
+// Kenosha 201–207, Fairplay 183. CO 9: Fairplay ~60, Hoosier 69–78, Breck ~85, Frisco ~97.
+// US 6: Dillon ~94, Keystone ~100, A-Basin ~105, Loveland Pass 100–109. Approximate; see roads.ts.
+const SEG = (route: string, from: number, to: number, out: RoadSeg['out']): RoadSeg => ({ route, from, to, out });
+const I70_TO = (exit: number) => SEG('I-70', exit, 260, 'W');
+const VIA285_TO_FAIRPLAY = SEG('US 285', 183, 252, 'S');
+
+/** Routes for the seeded resorts. Custom resorts get a plain drive with no choke points. */
 export const ROUTES: Record<string, RouteSpec[]> = {
-	eldora: [{ name: 'Boulder Canyon', extra: 0, chokes: [{ id: 'canyon', at: 0.6 }] }],
-	winterpark: [{ name: 'I-70 + Berthoud', extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'berthoud', at: 0.75 }] }],
-	loveland: [{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.4 }] }],
-	abasin: [{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'tunnel', at: 0.75 }] }],
+	eldora: [{ name: 'Boulder Canyon', extra: 0, chokes: [{ id: 'canyon', at: 0.6 }], roads: [SEG('CO 119', 20, 45, 'W')] }],
+	winterpark: [
+		{
+			name: 'I-70 + Berthoud',
+			extra: 0,
+			chokes: [{ id: 'floyd', at: 0.3 }, { id: 'berthoud', at: 0.75 }],
+			roads: [I70_TO(232), SEG('US 40', 226, 260, 'W')]
+		}
+	],
+	loveland: [{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.4 }], roads: [I70_TO(216)] }],
+	abasin: [{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'tunnel', at: 0.75 }], roads: [I70_TO(205), SEG('US 6', 94, 106, 'E')] }],
 	keystone: [
-		{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'tunnel', at: 0.7 }] },
-		{ name: VIA_285, extra: 50, chokes: [{ id: 'kenosha', at: 0.4 }, { id: 'hoosier', at: 0.7 }] }
+		{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'tunnel', at: 0.7 }], roads: [I70_TO(205), SEG('US 6', 94, 101, 'E')] },
+		{
+			name: VIA_285,
+			extra: 50,
+			chokes: [{ id: 'kenosha', at: 0.4 }, { id: 'hoosier', at: 0.7 }],
+			roads: [VIA285_TO_FAIRPLAY, SEG('CO 9', 60, 97, 'N'), SEG('US 6', 94, 101, 'E')]
+		}
 	],
 	breck: [
-		{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'tunnel', at: 0.6 }] },
-		{ name: VIA_285, extra: 35, chokes: [{ id: 'kenosha', at: 0.45 }, { id: 'hoosier', at: 0.8 }] }
+		{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'tunnel', at: 0.6 }], roads: [I70_TO(203), SEG('CO 9', 84, 97, 'S')] },
+		{ name: VIA_285, extra: 35, chokes: [{ id: 'kenosha', at: 0.45 }, { id: 'hoosier', at: 0.8 }], roads: [VIA285_TO_FAIRPLAY, SEG('CO 9', 60, 86, 'N')] }
 	],
 	copper: [
-		{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'tunnel', at: 0.6 }] },
-		{ name: VIA_285, extra: 45, chokes: [{ id: 'kenosha', at: 0.4 }, { id: 'hoosier', at: 0.7 }] }
+		{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.3 }, { id: 'tunnel', at: 0.6 }], roads: [I70_TO(195)] },
+		{
+			name: VIA_285,
+			extra: 45,
+			chokes: [{ id: 'kenosha', at: 0.4 }, { id: 'hoosier', at: 0.7 }],
+			roads: [VIA285_TO_FAIRPLAY, SEG('CO 9', 60, 97, 'N'), SEG('I-70', 195, 203, 'W')]
+		}
 	],
-	vail: [{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.2 }, { id: 'tunnel', at: 0.45 }, { id: 'vailpass', at: 0.8 }] }],
-	steamboat: [{ name: I70, extra: 0, chokes: [{ id: 'floyd', at: 0.15 }, { id: 'tunnel', at: 0.35 }, { id: 'rabbitears', at: 0.85 }] }]
+	vail: [
+		{
+			name: I70,
+			extra: 0,
+			chokes: [{ id: 'floyd', at: 0.2 }, { id: 'tunnel', at: 0.45 }, { id: 'vailpass', at: 0.8 }],
+			roads: [I70_TO(176)]
+		}
+	],
+	steamboat: [
+		{
+			name: I70,
+			extra: 0,
+			chokes: [{ id: 'floyd', at: 0.15 }, { id: 'tunnel', at: 0.35 }, { id: 'rabbitears', at: 0.85 }],
+			roads: [I70_TO(232), SEG('US 40', 130, 260, 'W')]
+		}
+	]
 };
+
+/** Every road segment any route uses: what the roads banner watches. */
+export const routeRoads = (resortId: string): RoadSeg[] => (ROUTES[resortId] ?? []).flatMap((r) => r.roads);
 
 /** Traffic delay (min) on a busy January weekend morning, by the hour you reach the choke point. */
 const PEAK: Partial<Record<ChokeId, Record<number, number>>> = {
@@ -74,6 +121,8 @@ export interface Conditions {
 	date: string;
 	/** Overnight snow at the resort, a stand-in for snow on its passes. */
 	overnightIn: number;
+	/** Live COtrip events. Pass them only for today: they say nothing about another day. */
+	live?: RoadEvent[];
 }
 
 function trafficScale(c: Conditions): number {
@@ -83,11 +132,12 @@ function trafficScale(c: Conditions): number {
 }
 
 /** Drive minutes on a route when leaving at `depart` (minutes after midnight). */
-export function driveMinutes(base: number, route: RouteSpec, depart: number, c: Conditions): number {
+export function driveMinutes(base: number, route: RouteSpec, depart: number, c: Conditions, liveMin?: number): number {
 	const free = base + route.extra;
 	const scale = trafficScale(c);
 	const road = roadSnowDelay(c.overnightIn);
-	let total = free;
+	const live = liveMin ?? (c.live?.length ? liveDelay(route.roads, c.live).minutes : 0);
+	let total = free + live;
 	for (const k of route.chokes) {
 		const reach = depart + k.at * free;
 		const peak = PEAK[k.id];
@@ -108,6 +158,8 @@ export interface DrivePlan {
 	early: { leave: number; minutes: number } | null;
 	/** The other route, when there is one. */
 	alt: { route: string; leave: number; minutes: number } | null;
+	/** Live road issues on the picked route (today only): delay added, closed, and what. */
+	live: { minutes: number; closed: boolean; issues: RouteIssue[] } | null;
 }
 
 const STEP = 5;
@@ -115,11 +167,13 @@ const EARLY_MAX = 60;
 
 function planRoute(base: number, route: RouteSpec, arriveBy: number, c: Conditions) {
 	const free = base + route.extra;
+	const live = c.live?.length ? liveDelay(route.roads, c.live) : null;
+	const minutesAt = (d: number) => driveMinutes(base, route, d, c, live?.minutes ?? 0);
 	// Walk back from the free-flow departure until the drive fits.
 	let leave = arriveBy - free;
-	let minutes = driveMinutes(base, route, leave, c);
+	let minutes = minutesAt(leave);
 	for (let d = leave; d >= arriveBy - free - 240; d -= STEP) {
-		const m = driveMinutes(base, route, d, c);
+		const m = minutesAt(d);
 		if (d + m <= arriveBy) {
 			leave = d;
 			minutes = m;
@@ -130,13 +184,13 @@ function planRoute(base: number, route: RouteSpec, arriveBy: number, c: Conditio
 	// so the alarm goes off no earlier than it has to. (Not first chair: no 5 am alarms.)
 	let early: DrivePlan['early'] = null;
 	for (let d = leave - STEP; d >= leave - EARLY_MAX; d -= STEP) {
-		const m = driveMinutes(base, route, d, c);
+		const m = minutesAt(d);
 		if (m <= minutes - 15) {
 			early = { leave: d, minutes: m };
 			break;
 		}
 	}
-	return { route: route.name, leave, minutes, normal: free, early };
+	return { route: route.name, leave, minutes, normal: free, early, live: live && live.issues.length ? live : null };
 }
 
 /** "6:55 am" for minutes after midnight; `short` drops "am" (morning is implied on a card). */
@@ -161,11 +215,14 @@ export const parseClock = (hhmm: string): number => {
  */
 export function planDrive(resortId: string, baseMin: number, c: Conditions, arriveBy: string): DrivePlan {
 	const target = parseClock(arriveBy);
-	const routes = ROUTES[resortId] ?? [{ name: '', extra: 0, chokes: [] }];
+	const routes = ROUTES[resortId] ?? [{ name: '', extra: 0, chokes: [], roads: [] }];
 	const plans = routes.map((r) => planRoute(baseMin, r, target, c));
 	const main = plans[0];
 	const other = plans[1];
-	const pick = other && other.minutes <= main.minutes + 10 ? other : main;
+	// A closed road loses outright, whatever the delay estimate says.
+	const closed = (p: typeof main) => p.live?.closed ?? false;
+	let pick = other && other.minutes <= main.minutes + 10 ? other : main;
+	if (other && closed(pick) && !closed(pick === main ? other : main)) pick = pick === main ? other : main;
 	const rest = pick === main ? other : main;
 	return { ...pick, alt: rest ? { route: rest.route, leave: rest.leave, minutes: rest.minutes } : null };
 }

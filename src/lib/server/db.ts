@@ -11,6 +11,7 @@ import type {
 	Summary
 } from '#lib/core/types.ts';
 import { DEFAULT_SETTINGS } from '#lib/core/types.ts';
+import { ROAD_FEEDS, type RoadSnapshot } from '#lib/core/roads.ts';
 
 export const db = () => env.DB;
 
@@ -186,4 +187,15 @@ export async function setKV(key: string, value: unknown): Promise<void> {
 		.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
 		.bind(key, JSON.stringify(value))
 		.run();
+}
+
+/** The latest snapshot of each COtrip feed, in ROAD_FEEDS order (null if never fetched). */
+export async function getRoadSnaps(): Promise<(RoadSnapshot | null)[]> {
+	const keys = ROAD_FEEDS.map((f) => `_roads:${f}`);
+	const r = await db()
+		.prepare(`SELECT key, value FROM settings WHERE key IN (${keys.map(() => '?').join(',')})`)
+		.bind(...keys)
+		.all<{ key: string; value: string }>();
+	const byKey = new Map(r.results.map((x) => [x.key, parse<RoadSnapshot>(x.value)]));
+	return keys.map((k) => byKey.get(k) ?? null);
 }

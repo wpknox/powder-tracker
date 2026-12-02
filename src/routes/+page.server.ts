@@ -1,15 +1,18 @@
 import { fail } from '@sveltejs/kit';
-import { db, getGroups, getResorts, getSettings, getStates } from '#lib/server/db.ts';
+import { db, getGroups, getResorts, getRoadSnaps, getSettings, getStates } from '#lib/server/db.ts';
+import { corridorIssues, liveEvents, roadsFetchedAt } from '#lib/core/roads.ts';
+import { routeRoads } from '#lib/core/drive.ts';
 import { bestPerResort, weekendDates, windowSnow } from '#lib/core/recommend.ts';
 import { nowLocalHour } from '#lib/core/time.ts';
 
 const HOME_TZ = 'America/Denver';
 
 export async function load() {
-	const [resorts, groups, states, settings] = await Promise.all([getResorts(), getGroups(), getStates(), getSettings()]);
+	const [resorts, groups, states, settings, roadSnaps] = await Promise.all([getResorts(), getGroups(), getStates(), getSettings(), getRoadSnaps()]);
 	const nowHour = nowLocalHour(HOME_TZ);
 	const summaries = Object.fromEntries(resorts.map((r) => [r.id, states[r.id]?.summary ?? null]));
-	const best = bestPerResort(resorts, summaries, settings, nowHour);
+	const live = liveEvents(roadSnaps, Date.now());
+	const best = bestPerResort(resorts, summaries, settings, nowHour, 'soon', live);
 	const bestWeekend = bestPerResort(resorts, summaries, settings, nowHour, 'weekend');
 	const anyDays = Object.values(summaries).find((s) => s?.days.length)?.days ?? [];
 	const weekend = weekendDates(nowHour, anyDays);
@@ -41,7 +44,21 @@ export async function load() {
 		nowHour,
 		oldestFetch: fetched[0] ?? null,
 		newestFetch: fetched[fetched.length - 1] ?? null,
-		hasData: fetched.length > 0
+		hasData: fetched.length > 0,
+		roads: {
+			fetchedAt: roadsFetchedAt(roadSnaps),
+			// Road conditions (icy, snow packed) are long lists; the banner shows only the rest.
+			issues: corridorIssues(
+				resorts.map((r) => r.id),
+				routeRoads,
+				live.filter((e) => e.kind !== 'condition')
+			).slice(0, 12),
+			conditions: corridorIssues(
+				resorts.map((r) => r.id),
+				routeRoads,
+				live.filter((e) => e.kind === 'condition')
+			).slice(0, 12)
+		}
 	};
 }
 

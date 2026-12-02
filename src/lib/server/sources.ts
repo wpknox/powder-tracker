@@ -5,6 +5,7 @@ import { ensembleWindows } from '#lib/core/snow.ts';
 import { addHours, nowLocalHour, parseLocal } from '#lib/core/time.ts';
 import type { ObsPoint } from '#lib/core/obs.ts';
 import { snotelTime } from '#lib/core/obs.ts';
+import { COTRIP_API, parseRoadFeed, type RoadFeed, type RoadSnapshot } from '#lib/core/roads.ts';
 
 const UA = 'powder-tracker (personal snow forecast app)';
 const FT_TO_M = 0.3048;
@@ -283,4 +284,14 @@ export async function nearestSnotel(lat: number, lon: number): Promise<{ triplet
 		if (!best || km < best.km) best = { triplet: s.stationTriplet, name: s.name, km: Math.round(km) };
 	}
 	return best && best.km <= 30 ? best : null;
+}
+
+/**
+ * One COtrip event feed, reduced to the events on our routes. Read as text and scanned, not
+ * JSON-parsed whole: the winter-roads feed is ~1.7 MB of map geometry (see roads.ts).
+ */
+export async function fetchRoadFeed(feed: RoadFeed): Promise<RoadSnapshot> {
+	const res = await fetch(COTRIP_API + feed, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+	if (!res.ok) throw new Error(`${res.status} ${res.statusText} for COtrip ${feed}`);
+	return { feed, fetchedAt: new Date().toISOString(), events: parseRoadFeed(await res.text(), feed) };
 }

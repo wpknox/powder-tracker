@@ -1,5 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
-import { db, getGroups, getResort, getSettings, getState, latestForecast } from '#lib/server/db.ts';
+import { db, getGroups, getResort, getRoadSnaps, getSettings, getState, latestForecast } from '#lib/server/db.ts';
+import { issuesOn, liveEvents, roadsFetchedAt } from '#lib/core/roads.ts';
+import { routeRoads } from '#lib/core/drive.ts';
 import { buildHours, type HourMode } from '#lib/core/snow.ts';
 import { addDays, nowLocalHour } from '#lib/core/time.ts';
 import type { Hour, ModelKey } from '#lib/core/types.ts';
@@ -29,7 +31,15 @@ function dailyTotals(hrs: Hour[], today: string): Record<string, number> {
 export async function load({ params, locals }) {
 	const resort = await getResort(params.id);
 	if (!resort) error(404, 'Resort not found');
-	const [state, blob, groups, settings] = await Promise.all([getState(resort.id), latestForecast(resort.id), getGroups(), getSettings()]);
+	const [state, blob, groups, settings, roadSnaps] = await Promise.all([
+		getState(resort.id),
+		latestForecast(resort.id),
+		getGroups(),
+		getSettings(),
+		getRoadSnaps()
+	]);
+	// Live road events on any of this resort's routes; the page applies them to today's drive.
+	const roadIssues = issuesOn(routeRoads(resort.id), liveEvents(roadSnaps, Date.now()));
 	const nowHour = nowLocalHour(resort.tz);
 	const today = nowHour.slice(0, 10);
 
@@ -83,7 +93,8 @@ export async function load({ params, locals }) {
 		vsReality,
 		// Saved notes are personal: viewers never receive them.
 		saved: locals.role !== 'owner' ? [] : saved.results as { id: number; kind: string; title: string | null; note: string | null; start_date: string | null; end_date: string | null; created_at: string }[],
-		ensembleAt: state.summary?.ensembleAt ?? null
+		ensembleAt: state.summary?.ensembleAt ?? null,
+		roads: { fetchedAt: roadsFetchedAt(roadSnaps), issues: roadIssues, routed: routeRoads(resort.id).length > 0 }
 	};
 }
 

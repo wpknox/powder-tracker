@@ -12,6 +12,7 @@
 	import type { ModelKey } from '#lib/core/types.ts';
 	import { scoreDay, tierFor, TIER_LABEL, candidateDates, driveTip } from '#lib/core/recommend.ts';
 	import { fmtClock, parseClock, planDrive } from '#lib/core/drive.ts';
+	import { conditionText, kindLabel } from '#lib/core/roads.ts';
 	import { addDays, dayType, fmtDrive, monthDay, relDay, shortDate } from '#lib/core/time.ts';
 	import { ago } from '#lib/format.ts';
 
@@ -31,10 +32,13 @@
 	let showSnap = $state(false);
 	const isPinned = $derived(pinned ?? r.pinned);
 
+	// Live COtrip events count for today's drive only; other days use the usual-traffic model.
+	const live = $derived(data.roads.issues.map((i) => i.event));
+	const liveFor = (date: string) => (date === today ? live : undefined);
 	const selDay = $derived(s?.days.find((d) => d.date === (selected ?? '')) ?? null);
 	const candidates = $derived(s ? candidateDates(data.nowHour, s.days) : []);
 	const dayScores = $derived(
-		s ? s.days.filter((d) => candidates.includes(d.date)).map((d) => scoreDay(r, d, { ...data.settings, arriveBy })) : []
+		s ? s.days.filter((d) => candidates.includes(d.date)).map((d) => scoreDay(r, d, { ...data.settings, arriveBy }, liveFor(d.date))) : []
 	);
 	const best = $derived([...dayScores].sort((a, b) => b.effective - a.effective)[0] ?? null);
 	// When to leave, for each of the next 7 days (today only while there's still time to go).
@@ -51,17 +55,41 @@
 	const leaveDays = $derived(
 		(s?.days ?? [])
 			.filter((d) => d.date >= today)
-			.map((d) => ({ d, plan: planDrive(r.id, r.drive_min, { date: d.date, overnightIn: d.overnight }, arriveBy) }))
+			.map((d) => ({ d, plan: planDrive(r.id, r.drive_min, { date: d.date, overnightIn: d.overnight, live: liveFor(d.date) }, arriveBy) }))
 			.filter((x) => x.d.date !== today || x.plan.leave > nowMin)
 			.slice(0, 7)
 	);
+	const todayPlan = $derived(leaveDays.find((x) => x.d.date === today)?.plan ?? null);
+	const dirWord: Record<string, string> = { E: 'EB', W: 'WB', N: 'NB', S: 'SB', both: '' };
+
+	/** One line to send the crew: snow, best day, when to leave, and a link. */
+	let shared = $state<'' | 'copied' | 'shared'>('');
+	async function share() {
+		if (!s) return;
+		const bestTxt = best ? ` Best: ${relDay(best.date, today, false)}, leave ${fmtClock(best.drive.leave)}.` : '';
+		const text = `${r.name}: ${fmtIn(s.next72.mid)} in the next 72 h (likely ${Math.round(s.next72.lo)}–${Math.round(s.next72.hi)}).${bestTxt}`;
+		const url = location.href;
+		try {
+			if (navigator.share) {
+				await navigator.share({ title: r.name, text, url });
+				shared = 'shared';
+			} else {
+				await navigator.clipboard.writeText(`${text} ${url}`);
+				shared = 'copied';
+			}
+		} catch {
+			// the share sheet was dismissed
+		}
+		setTimeout(() => (shared = ''), 2000);
+	}
+
 	async function pickDay(date: string) {
 		selected = date;
 		await tick();
 		document.querySelector('.dayview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
 	const selDrive = $derived(
-		selDay ? planDrive(r.id, r.drive_min, { date: selDay.date, overnightIn: selDay.overnight }, arriveBy) : null
+		selDay ? planDrive(r.id, r.drive_min, { date: selDay.date, overnightIn: selDay.overnight, live: liveFor(selDay.date) }, arriveBy) : null
 	);
 	const selScore = $derived(selDay ? dayScores.find((x) => x.date === selDay.date) ?? null : null);
 	const modelLabel = (m: HourMode) => (m === 'blend' ? 'Blend' : MODEL_LABEL[m]);
@@ -104,6 +132,11 @@
 		<span class="meta">
 			{r.region} · {r.base_ft.toLocaleString()}–{r.summit_ft.toLocaleString()} ft · forecast at {r.forecast_ft.toLocaleString()} ft · {fmtDrive(r.drive_min)} from home
 		</span>
+		<div class="quick">
+			{#if r.report_url}<a class="chip qa" href={r.report_url} target="_blank" rel="noopener">Snow report ↗</a>{/if}
+			{#if r.cams_url}<a class="chip qa" href={r.cams_url} target="_blank" rel="noopener">Webcams ↗</a>{/if}
+			{#if s}<button class="chip qa" onclick={share}>{shared === 'copied' ? 'Copied ✓' : 'Share'}</button>{/if}
+		</div>
 	</header>
 
 	{#if !s}
@@ -271,7 +304,32 @@
 				</li>
 			{/each}
 		</ul>
-		<p class="muted small note">Predicted from usual traffic, snow on the passes and holidays, not live traffic. Changing the time here is just for a look; your default is on the <a href={resolve('/alerts')}>Alerts</a> tab.</p>
+		{#if data.roads.routed && data.roads.fetchedAt}
+			<div class="card roadlive">
+				<div class="card-head">
+					<h3 class="eyebrow">On the roads now</h3>
+					<span class="muted small">COtrip · {ago(data.roads.fetchedAt)}</span>
+				</div>
+				{#if data.roads.issues.length}
+					{#if todayPlan?.live?.minutes}
+						<p class="small">Adds about <b>{todayPlan.live.minutes} min</b> to today's drive{todayPlan.live.closed ? ', and a road on the way is closed' : ''}.</p>
+					{/if}
+					<ul>
+						{#each data.roads.issues.slice(0, 6) as i (i.event.id)}
+							<li class:home={!i.outbound}>
+								<span class="badge k-{i.event.kind}">{i.event.kind === 'condition' ? conditionText(i.event) : kindLabel(i.event.kind)}</span>
+								<span><b>{i.event.route} {dirWord[i.event.dir]}</b>{i.event.where ? ` · ${i.event.where}` : ''}{i.outbound ? '' : ' · drive home'}
+									<a href={`https://www.cotrip.org/events/${encodeURIComponent(i.event.id)}`} target="_blank" rel="noopener">↗</a></span>
+							</li>
+						{/each}
+					</ul>
+					{#if data.roads.issues.length > 6}<p class="small"><a href={resolve('/roads')}>All {data.roads.issues.length} on the roads →</a></p>{/if}
+				{:else}
+					<p class="small">No closures, chain law or crashes reported on the way. <a href="https://www.cotrip.org/" target="_blank" rel="noopener">COtrip ↗</a></p>
+				{/if}
+			</div>
+		{/if}
+		<p class="muted small note">Predicted from usual traffic, snow on the passes and holidays. Today's times also count live closures and chain law from COtrip. Changing the time here is just for a look; your default is on the <a href={resolve('/alerts')}>Alerts</a> tab.</p>
 	{/if}
 
 	<h2 class="section-title">Measured snow</h2>
@@ -381,6 +439,61 @@
 </div>
 
 <style>
+	.quick {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 8px;
+		position: relative;
+	}
+	.qa {
+		text-decoration: none;
+		min-height: 34px;
+	}
+	.roadlive {
+		margin-top: 10px;
+	}
+	.roadlive ul {
+		list-style: none;
+		margin: 6px 0 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		font-size: 13px;
+	}
+	.roadlive li {
+		display: flex;
+		gap: 7px;
+		align-items: baseline;
+	}
+	.roadlive li.home {
+		opacity: 0.7;
+	}
+	.roadlive .badge {
+		flex: none;
+		font-size: 10px;
+		font-weight: 800;
+		text-transform: uppercase;
+		letter-spacing: 0.03em;
+		padding: 2px 6px;
+		border-radius: 4px;
+		color: var(--paper);
+		background: #5b7aa6;
+	}
+	.roadlive .k-closure {
+		background: var(--danger);
+	}
+	.roadlive .k-chain {
+		background: var(--orange);
+	}
+	.roadlive .k-traction {
+		background: var(--gold);
+		color: var(--ink);
+	}
+	.roadlive .k-incident {
+		background: var(--ink-2);
+	}
 	.arrive {
 		display: flex;
 		align-items: center;

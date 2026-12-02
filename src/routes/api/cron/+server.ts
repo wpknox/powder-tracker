@@ -7,7 +7,7 @@ export async function POST({ request, url }) {
 	const token = globalThis.__powderCronToken;
 	if (!token || request.headers.get('x-cron-token') !== token) error(403, 'Forbidden');
 	const at = new Date(Number(url.searchParams.get('t')) || Date.now());
-	let { stage, batch } = stageForTime(at);
+	let { stage, batch } = stageForTime(at, url.searchParams.get('cron') ?? '');
 	const forced = url.searchParams.get('stage');
 	if (forced && (STAGES as readonly string[]).includes(forced)) {
 		stage = forced as Stage;

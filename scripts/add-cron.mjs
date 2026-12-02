@@ -21,7 +21,7 @@ export default {
 	async scheduled(controller, env, ctx) {
 		// A token that only this isolate knows, so /api/cron can't be called from outside.
 		globalThis.__powderCronToken ??= crypto.randomUUID();
-		const url = 'https://cron.internal/api/cron?t=' + controller.scheduledTime;
+		const url = 'https://cron.internal/api/cron?t=' + controller.scheduledTime + '&cron=' + encodeURIComponent(controller.cron);
 		const res = await app.fetch(
 			new Request(url, {
 				method: 'POST',

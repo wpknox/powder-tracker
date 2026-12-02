@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	let { data } = $props();
+	// Viewers can't open Organize or Alerts, so they get the name without a dead link.
+	const owner = $derived(data.role === 'owner');
 	const inch = (n: number) => `${n}″`;
 </script>
 
@@ -18,7 +20,7 @@
 		<details>
 			<summary>What does “My order” mean?</summary>
 			<p>
-				Your pinned resorts first, in the order you set on <a href={resolve('/manage')}>Organize</a> (drag the ⠿ handle). Resorts you haven't pinned
+				Your pinned resorts first, in the order you set on {#if owner}<a href={resolve('/manage')}>Organize</a>{:else}Organize{/if} (drag the ⠿ handle). Resorts you haven't pinned
 				come after them, A to Z. It never changes with the weather, so your favourites are always in the same place.
 			</p>
 		</details>
@@ -75,7 +77,7 @@
 		<details>
 			<summary>When should I leave?</summary>
 			<p>
-				You set when you want to arrive (now {data.arriveBy}) on the <a href={resolve('/alerts')}>Alerts</a> tab, and the app works back to when you
+				You set when you want to arrive (now {data.arriveBy}) on the {#if owner}<a href={resolve('/alerts')}>Alerts</a>{:else}Alerts{/if} tab, and the app works back to when you
 				need to leave, with that day's traffic:
 			</p>
 			<ul>
@@ -103,7 +105,7 @@
 			<summary>How does the drive count in the score?</summary>
 			<p>
 				The first hour is free; each hour after that costs {inch(data.perHour)} of powder, using that day's predicted drive. The normal drive
-				for each resort (a clear Tuesday) is set with ✎ on <a href={resolve('/manage')}>Organize</a>.
+				for each resort (a clear Tuesday) is set with ✎ on {#if owner}<a href={resolve('/manage')}>Organize</a>{:else}Organize{/if}.
 			</p>
 			<p>
 				The drive home isn't counted yet.
@@ -184,7 +186,7 @@
 		<details>
 			<summary>How do I reorder my resorts?</summary>
 			<p>
-				On <a href={resolve('/manage')}>Organize</a>, press and drag the ⠿ handle on the left of a pinned resort. With a keyboard, focus the handle and use
+				On {#if owner}<a href={resolve('/manage')}>Organize</a>{:else}Organize{/if}, press and drag the ⠿ handle on the left of a pinned resort. With a keyboard, focus the handle and use
 				the arrow keys. Changes save on their own; a “Saved ✓” pill confirms it.
 			</p>
 		</details>
@@ -195,7 +197,7 @@
 				<li>A pinned resort measured {inch(data.alertObsIn)}+ overnight.</li>
 				<li>A 6 am digest, only when something changed by 2″ or more (including your trip watches).</li>
 			</ul>
-			<p>Each storm alerts once. Set it up, change the thresholds or send a test on the <a href={resolve('/alerts')}>Alerts</a> tab.</p>
+			<p>Each storm alerts once. Set it up, change the thresholds or send a test on the {#if owner}<a href={resolve('/alerts')}>Alerts</a>{:else}Alerts{/if} tab.</p>
 		</details>
 	</div>
 

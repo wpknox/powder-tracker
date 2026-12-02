@@ -5,6 +5,7 @@
 	import TicketCard from '#lib/components/TicketCard.svelte';
 	import PickCard from '#lib/components/PickCard.svelte';
 	import RefreshButton from '#lib/components/RefreshButton.svelte';
+	import RoadBanner from '#lib/components/RoadBanner.svelte';
 	import { makePick, type PickWindow } from '#lib/core/recommend.ts';
 	import { parseLocal, shortDate } from '#lib/core/time.ts';
 	import { ago } from '#lib/format.ts';
@@ -119,10 +120,16 @@
 		</div>
 	{:else if stale}
 		<div class="card stale" role="status">
-			<span>Forecast data is {ago(data.newestFetch!)} old.</span>
+			<span>Forecast last updated {ago(data.newestFetch!)}.</span>
 			{#if owner}<RefreshButton label="Refresh" />{/if}
 		</div>
 	{/if}
+
+	<RoadBanner
+		roads={data.roads}
+		resortIds={visible.map((r) => r.id)}
+		names={Object.fromEntries(data.resorts.map((r) => [r.id, r.name]))}
+	/>
 
 	{#if data.hasData}
 		<div class="when" role="group" aria-label="Pick for">

@@ -9,20 +9,32 @@
 //   7, 8, 9          nws       (one resort each; the grid JSON is large)
 //   10               alerts    (ntfy rules + dedupe)
 //   11               housekeep (prune old runs, capture the 6 am forecast)
-import { db, getKV, getResorts, getSettings, getStates, latestEnsemble, latestForecast, setKV } from './db';
-import { fetchEnsembles, fetchForecasts, fetchNws, fetchSnotel, nwsGridUrl, sendNtfy } from './sources';
+//
+// A second cron (ROADS_CRON, minutes 2, 7, 12…) runs the `roads` stage only: one or two COtrip
+// feeds per run (ROAD_ROTATION), so chain law and incidents refresh every 10 minutes, closures
+// and winter road conditions every 20. Road alerts go out from the same stage.
+import { db, getKV, getResorts, getRoadSnaps, getSettings, getStates, latestEnsemble, latestForecast, setKV } from './db';
+import { fetchEnsembles, fetchForecasts, fetchNws, fetchRoadFeed, fetchSnotel, nwsGridUrl, sendNtfy } from './sources';
+import { liveEvents, roadAlerts, type RoadFeed } from '#lib/core/roads.ts';
+import { ROUTES } from '#lib/core/drive.ts';
+import { dayType } from '#lib/core/time.ts';
 import { buildSummary } from '#lib/core/snow.ts';
 import { dailyObs, summarizeObs } from '#lib/core/obs.ts';
 import { evaluateAlerts, type SentRecord, type TripWatch } from '#lib/core/alerts.ts';
 import { addDays, nowLocalHour } from '#lib/core/time.ts';
 import type { EnsembleBlob, ForecastBlob, Resort } from '#lib/core/types.ts';
 
-export const STAGES = ['forecast', 'ensemble', 'snotel', 'nws', 'alerts', 'housekeep'] as const;
+export const STAGES = ['forecast', 'ensemble', 'snotel', 'nws', 'alerts', 'housekeep', 'roads'] as const;
+/** The second cron trigger (wrangler.jsonc): road data only. */
+export const ROADS_CRON = '2-59/5 * * * *';
+/** Which COtrip feeds each roads run fetches, by (minute / 5) % 4. */
+export const ROAD_ROTATION: RoadFeed[][] = [['chainLaws', 'roadReports'], ['roadClosures'], ['chainLaws', 'roadReports'], ['winterDriving']];
 export type Stage = (typeof STAGES)[number];
 export const BATCHES = 3;
 const HOME_TZ = 'America/Denver';
 
-export function stageForTime(d: Date): { stage: Stage; batch: number } {
+export function stageForTime(d: Date, cron = ''): { stage: Stage; batch: number } {
+	if (cron === ROADS_CRON) return { stage: 'roads', batch: Math.floor(d.getUTCMinutes() / 5) % ROAD_ROTATION.length };
 	const slot = Math.floor(d.getUTCMinutes() / 5) % 12;
 	if (slot <= 2) return { stage: 'forecast', batch: slot };
 	if (slot <= 5) return { stage: 'ensemble', batch: slot - 3 };
@@ -216,13 +228,68 @@ async function stageHousekeep({ all }: StageCtx): Promise<StageOutput> {
 	return { resorts: [] };
 }
 
+/** Is today a day the owner would drive up: a weekend, a holiday, or a saved trip? */
+async function isDriveDay(today: string): Promise<boolean> {
+	const t = dayType(today);
+	if (t === 'weekend' || t === 'holiday') return true;
+	const trip = await db()
+		.prepare("SELECT 1 AS x FROM saved WHERE kind = 'trip' AND start_date <= ? AND end_date >= ? LIMIT 1")
+		.bind(today, today)
+		.first();
+	return !!trip;
+}
+
+async function sendRoadAlerts(all: Resort[], origin: string): Promise<number> {
+	const settings = await getSettings();
+	if (!settings.alertsEnabled || !settings.ntfyTopic) return 0;
+	const local = nowLocalHour(HOME_TZ);
+	const since = new Date(Date.now() - 3 * 86400_000).toISOString();
+	const sent = await db().prepare("SELECT key FROM alerts_sent WHERE key LIKE 'road:%' AND sent_at >= ?").bind(since).all<{ key: string }>();
+	const msgs = roadAlerts({
+		pinned: all.filter((r) => r.pinned),
+		routes: (id) => (ROUTES[id] ?? []).map((r) => r.roads),
+		events: liveEvents(await getRoadSnaps(), Date.now()),
+		localHour: local,
+		driveDay: await isDriveDay(local.slice(0, 10)),
+		sentKeys: new Set(sent.results.map((r) => r.key))
+	});
+	const link = origin || (await getKV<string>('_origin')) || '';
+	let n = 0;
+	for (const m of msgs) {
+		const ok = await sendNtfy(settings.ntfyServer, settings.ntfyTopic, {
+			title: m.title,
+			body: m.body,
+			tags: ['construction'],
+			priority: 4,
+			click: link ? `${link}/roads` : undefined
+		}).catch(() => false);
+		await db()
+			.prepare(
+				'INSERT INTO alerts_sent (key, sent_at, title, body, value, ok) VALUES (?, ?, ?, ?, NULL, ?) ON CONFLICT(key) DO UPDATE SET sent_at = excluded.sent_at, ok = excluded.ok'
+			)
+			.bind(m.key, new Date().toISOString(), m.title, m.body, ok ? 1 : 0)
+			.run();
+		if (ok) n++;
+	}
+	return n;
+}
+
+async function stageRoads({ all, batch, origin }: StageCtx): Promise<StageOutput> {
+	const feeds = ROAD_ROTATION[batch % ROAD_ROTATION.length];
+	for (const f of feeds) await setKV(`_roads:${f}`, await fetchRoadFeed(f));
+	// Closures and chain law are what alerts care about; check after those feeds refresh.
+	const sent = feeds.includes('winterDriving') ? 0 : await sendRoadAlerts(all, origin);
+	return { resorts: [], sent };
+}
+
 const RUNNERS: Record<Stage, (ctx: StageCtx) => Promise<StageOutput>> = {
 	forecast: stageForecast,
 	ensemble: stageEnsemble,
 	snotel: stageSnotel,
 	nws: stageNws,
 	alerts: stageAlerts,
-	housekeep: stageHousekeep
+	housekeep: stageHousekeep,
+	roads: stageRoads
 };
 
 export async function runStage(stage: Stage, batch = 0, origin = ''): Promise<StageResult> {
@@ -244,5 +311,6 @@ export function fullRefreshPlan(resortCount: number): { stage: Stage; batch: num
 	for (let b = 0; b < BATCHES; b++) plan.push({ stage: 'ensemble', batch: b });
 	plan.push({ stage: 'snotel', batch: 0 });
 	for (let i = 0; i < resortCount; i++) plan.push({ stage: 'nws', batch: i });
+	for (let b = 0; b < ROAD_ROTATION.length; b++) if (b !== 2) plan.push({ stage: 'roads', batch: b });
 	return plan;
 }

@@ -6,6 +6,7 @@ import { dayName, dayType, fmtDrive, relDay, weekendDates, type DayType } from '
 export { weekendDates };
 import { round1 } from './snow';
 import { fmtClock, planDrive, type DrivePlan } from './drive';
+import { kindLabel, type RoadEvent } from './roads';
 
 export interface ScorePart {
 	label: string;
@@ -66,7 +67,9 @@ function snowQuality(day: DaySummary, base: number, parts: ScorePart[]): number 
 export function scoreDay(
 	resort: Pick<Resort, 'id' | 'name' | 'drive_min' | 'crowd' | 'acres'>,
 	day: DaySummary,
-	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'>
+	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'>,
+	/** Live road events; only pass them when `day` is today. */
+	live?: RoadEvent[]
 ): DayScore {
 	const parts: ScorePart[] = [];
 	// 1. Snow value — leans on the low end of the range so an optimistic model
@@ -92,10 +95,12 @@ export function scoreDay(
 	const afterCrowd = snow * (1 - crowdPct);
 
 	// 3. Drive cost, using the predicted drive for this day (traffic + snow on the road). First hour is free.
-	const drive = planDrive(resort.id, resort.drive_min, { date: day.date, overnightIn: day.overnight }, settings.arriveBy);
+	const drive = planDrive(resort.id, resort.drive_min, { date: day.date, overnightIn: day.overnight, live }, settings.arriveBy);
 	const driveH = drive.minutes / 60;
 	const drivePenalty = Math.max(0, driveH - 1) * settings.inchesPerDriveHour;
-	const slow = drive.minutes - resort.drive_min >= 10 ? ` (usually ${fmtDrive(resort.drive_min)})` : '';
+	const worst = drive.live?.issues[0]?.event;
+	const liveNote = worst ? `, ${kindLabel(worst.kind).toLowerCase()} on ${worst.route}` : '';
+	const slow = drive.minutes - resort.drive_min >= 10 ? ` (usually ${fmtDrive(resort.drive_min)}${liveNote})` : '';
 	if (drivePenalty >= 0.1) parts.push({ label: `Drive ${fmtDrive(drive.minutes)}${slow}`, inches: round1(-drivePenalty) });
 
 	const effective = Math.max(0, afterCrowd - drivePenalty);
@@ -178,9 +183,11 @@ export function bestPerResort(
 	summaries: Record<string, Summary | null>,
 	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'>,
 	nowHour: string,
-	window: PickWindow = 'soon'
+	window: PickWindow = 'soon',
+	live?: RoadEvent[]
 ): Record<string, DayScore | null> {
 	const out: Record<string, DayScore | null> = {};
+	const today = nowHour.slice(0, 10);
 	for (const r of resorts) {
 		const s = summaries[r.id];
 		if (!s) {
@@ -188,7 +195,7 @@ export function bestPerResort(
 			continue;
 		}
 		const dates = DATES_FOR[window](nowHour, s.days);
-		const scores = s.days.filter((d) => dates.includes(d.date)).map((d) => scoreDay(r, d, settings));
+		const scores = s.days.filter((d) => dates.includes(d.date)).map((d) => scoreDay(r, d, settings, d.date === today ? live : undefined));
 		out[r.id] = scores.toSorted((a, b) => b.effective - a.effective || b.rawIn - a.rawIn)[0] ?? null;
 	}
 	return out;
