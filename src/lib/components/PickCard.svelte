@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import type { PowderPick } from '#lib/core/recommend.ts';
 	import { relDay } from '#lib/core/time.ts';
 	import { fmtIn } from '#lib/core/snow.ts';
 
 	let { pick, today }: { pick: PowderPick; today: string } = $props();
 	const day = $derived(relDay(pick.best.date, today));
-	const label = $derived(day === 'Today' ? "Today's pick" : day === 'Tomorrow' ? "Tomorrow's pick" : `${day}'s pick`);
+	const label = $derived(`${day}'s pick`);
 </script>
 
 <section class="pick" aria-label="Recommended resort">
@@ -13,7 +14,7 @@
 		<span class="eyebrow gold">{label}</span>
 		<span class="mono score">score {pick.best.score}</span>
 	</div>
-	<a class="title" href={`/resort/${pick.best.resortId}`}>
+	<a class="title" href={resolve('/resort/[id]', { id: pick.best.resortId })}>
 		<span class="display name">{pick.best.resortName}</span>
 		<span class="display inches">{fmtIn(pick.best.rawIn)}</span>
 	</a>

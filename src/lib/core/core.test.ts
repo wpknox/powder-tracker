@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildChairs, buildHours, buildSummary, buildWeekendChairs, ensembleWindows, fmtIn, snowRatio } from './snow';
 import { makePick, scoreDay, bestPerResort, weekendDates, windowSnow } from './recommend';
-import { evaluateAlerts } from './alerts';
+import { deltaText, evaluateAlerts } from './alerts';
 import { dailyObs, summarizeObs, type ObsPoint } from './obs';
 import { summarizeGpx } from './gpx';
 import { dragStep, moveItem, sameOrder } from './reorder';
@@ -282,6 +282,12 @@ describe('holidays', () => {
 });
 
 describe('alerts', () => {
+	it('digest shows changes of 1″ or more since last time', () => {
+		expect(deltaText(8, undefined)).toBe('');
+		expect(deltaText(8, 5)).toBe(' (+3)');
+		expect(deltaText(3, 6)).toBe(' (-3)');
+		expect(deltaText(5.4, 5)).toBe('');
+	});
 	const summary = (mid: number, lo: number): Summary => ({
 		v: 1,
 		builtAt: '',

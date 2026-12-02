@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import { onMount } from 'svelte';
 
 	let { auto = false, label = 'Refresh now', compact = false }: { auto?: boolean; label?: string; compact?: boolean } = $props();
@@ -30,9 +30,9 @@
 						progress = done / plan.length;
 					})
 				);
-				if (i === 0) await invalidateAll();
+				if (i === 0) await refreshAll();
 			}
-			await invalidateAll();
+			await refreshAll();
 		} finally {
 			running = false;
 		}

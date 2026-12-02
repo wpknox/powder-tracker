@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import Sparkline from '#lib/components/Sparkline.svelte';
 	import { fmtIn } from '#lib/core/snow.ts';
 	import { shortDate } from '#lib/core/time.ts';
@@ -41,7 +42,7 @@
 
 	<div class="stack">
 		{#each rows as { resort, obs } (resort.id)}
-			<a class="card obs" href={`/resort/${resort.id}`}>
+			<a class="card obs" href={resolve('/resort/[id]', { id: resort.id })}>
 				<div class="top">
 					<div>
 						<h2 class="display">{resort.pinned ? '★ ' : ''}{resort.name}</h2>

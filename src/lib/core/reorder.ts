@@ -27,8 +27,9 @@ export function dragStep(
 	if (i < 0) return { order, dy };
 	let out = order;
 	for (;;) {
-		const next = out[i + 1];
-		const prev = out[i - 1];
+		// undefined off either end (guard i > 0: at(-1) would wrap to the last item).
+		const next = out.at(i + 1);
+		const prev = i > 0 ? out.at(i - 1) : undefined;
 		if (next !== undefined && dy > ((heights[next] ?? 0) + gap) / 2) {
 			dy -= (heights[next] ?? 0) + gap;
 			out = moveItem(out, id, ++i);

@@ -18,7 +18,6 @@ declare global {
 			VIEWER_PASSCODE?: string;
 		}
 	}
-	// eslint-disable-next-line no-var
 	var __powderCronToken: string | undefined;
 }
 

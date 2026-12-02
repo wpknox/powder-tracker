@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Chairlift from '#lib/components/Chairlift.svelte';
@@ -8,13 +9,18 @@
 	import HourlyChart from '#lib/components/HourlyChart.svelte';
 	import Sparkline from '#lib/components/Sparkline.svelte';
 	import { MODEL_LABEL, fmtIn, type HourMode } from '#lib/core/snow.ts';
+	import type { ModelKey } from '#lib/core/types.ts';
 	import { scoreDay, tierFor, TIER_LABEL, candidateDates, driveTip } from '#lib/core/recommend.ts';
 	import { fmtClock, parseClock, planDrive } from '#lib/core/drive.ts';
-	import { addDays, dayName, dayType, fmtDrive, monthDay, relDay, shortDate } from '#lib/core/time.ts';
+	import { addDays, dayType, fmtDrive, monthDay, relDay, shortDate } from '#lib/core/time.ts';
 	import { ago } from '#lib/format.ts';
 
 	let { data, form } = $props();
 
+	const srcLabel = (src: ModelKey | 'mix' | null) => {
+		if (src === 'mix') return 'Mixed';
+		return src ? MODEL_LABEL[src] : '–';
+	};
 	const r = $derived(data.resort);
 	const s = $derived(data.summary);
 	const today = $derived(data.nowHour.slice(0, 10));
@@ -59,7 +65,6 @@
 	);
 	const selScore = $derived(selDay ? dayScores.find((x) => x.date === selDay.date) ?? null : null);
 	const modelLabel = (m: HourMode) => (m === 'blend' ? 'Blend' : MODEL_LABEL[m]);
-	const nwsPoint = $derived(`https://forecast.weather.gov/MapClick.php?lat=${r.lat}&lon=${r.lon}`);
 	const tier = $derived(best ? tierFor(best.score) : 'skip');
 	const STUB = { go: 'var(--go)', good: 'var(--gold)', skip: 'var(--ink)' } as const;
 	const INK = { go: 'var(--paper)', good: 'var(--ink)', skip: 'var(--paper)' } as const;
@@ -72,7 +77,7 @@
 <div class="page">
 	<header class="page-head">
 		<div class="toprow">
-			<a class="back" href="/" aria-label="Back to forecast">
+			<a class="back" href={resolve('/')} aria-label="Back to forecast">
 				<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
 				Forecast
 			</a>
@@ -202,7 +207,7 @@
 						</div>
 						<div class="stat">
 							<span class="lab">Model</span>
-							<span class="val">{selDay.src === 'mix' ? 'Mixed' : selDay.src ? MODEL_LABEL[selDay.src] : '–'}</span>
+							<span class="val">{srcLabel(selDay.src)}</span>
 							{#if data.nws?.days[selDay.date] !== undefined}<span class="sub">NWS: {fmtIn(data.nws.days[selDay.date])}</span>{/if}
 						</div>
 					</div>
@@ -266,7 +271,7 @@
 				</li>
 			{/each}
 		</ul>
-		<p class="muted small note">Predicted from usual traffic, snow on the passes and holidays, not live traffic. Changing the time here is just for a look; your default is on the <a href="/alerts">Alerts</a> tab.</p>
+		<p class="muted small note">Predicted from usual traffic, snow on the passes and holidays, not live traffic. Changing the time here is just for a look; your default is on the <a href={resolve('/alerts')}>Alerts</a> tab.</p>
 	{/if}
 
 	<h2 class="section-title">Measured snow</h2>
@@ -334,7 +339,7 @@
 			<ul class="savedlist">
 				{#each data.saved as sv (sv.id)}
 					<li>
-						<a href={`/saved#s${sv.id}`}>
+						<a href={resolve(`/saved#s${sv.id}`)}>
 							{sv.kind === 'trip' ? `Trip ${monthDay(sv.start_date!)}–${monthDay(sv.end_date!)}` : `Snapshot · ${ago(sv.created_at.replace(' ', 'T') + 'Z')}`}
 						</a>
 						{#if sv.note}<span class="muted"> · {sv.note}</span>{/if}
@@ -354,7 +359,7 @@
 						<span class="chip">{g.name}</span>
 					</label>
 				{/each}
-				<a class="chip" href="/manage">+ Manage</a>
+				<a class="chip" href={resolve('/manage')}>+ Manage</a>
 			</div>
 		</form>
 	{/if}
@@ -364,7 +369,7 @@
 	<div class="card links">
 		{#if r.report_url}<a href={r.report_url} target="_blank" rel="noopener">Resort snow report ↗</a>{/if}
 		{#if r.cams_url}<a href={r.cams_url} target="_blank" rel="noopener">Webcams ↗</a>{/if}
-		<a href={nwsPoint} target="_blank" rel="noopener">NWS point forecast ↗</a>
+		<a href={`https://forecast.weather.gov/MapClick.php?lat=${r.lat}&lon=${r.lon}`} target="_blank" rel="noopener">NWS point forecast ↗</a>
 		{#if r.caic_url}<a href={r.caic_url} target="_blank" rel="noopener">CAIC avalanche forecast ↗</a>{/if}
 		<a href="https://forecast.weather.gov/product.php?site=BOU&issuedby=BOU&product=AFD" target="_blank" rel="noopener">Boulder forecast discussion ↗</a>
 	</div>

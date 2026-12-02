@@ -31,7 +31,7 @@ const coords = (resorts: Resort[]) => ({
 	elevation: resorts.map((r) => Math.round(r.forecast_ft * FT_TO_M)).join(',')
 });
 
-const r2 = (x: number | null) => (x === null || x === undefined ? null : Math.round(x * 100) / 100);
+const r2 = (x: number | null | undefined) => (x === null || x === undefined ? null : Math.round(x * 100) / 100);
 
 interface OmLocation {
 	timezone: string;
@@ -127,7 +127,7 @@ export async function nwsGridUrl(r: Resort): Promise<string> {
 /** "2026-12-01T12:00:00+00:00/PT6H" → [startMs, hours] */
 function interval(validTime: string): [number, number] {
 	const [start, dur] = validTime.split('/');
-	const m = dur.match(/P(?:(\d+)D)?T?(?:(\d+)H)?/);
+	const m = /P(?:(\d+)D)?T?(?:(\d+)H)?/.exec(dur);
 	const hours = (Number(m?.[1] ?? 0) * 24 + Number(m?.[2] ?? 0)) || 1;
 	return [Date.parse(start), hours];
 }
@@ -183,23 +183,30 @@ export async function fetchSnotel(stations: string[], tz = 'America/Denver'): Pr
 		{ stationTriplet: string; data: { stationElement: { elementCode: string }; values: { date: string; value: number | null }[] }[] }[]
 	>(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?${params}`);
 	const out: Record<string, ObsPoint[]> = {};
-	for (const st of data) {
-		const byT = new Map<string, ObsPoint>();
-		for (const el of st.data) {
-			const code = el.stationElement.elementCode;
-			for (const v of el.values) {
-				const t = snotelTime(v.date);
-				const p = byT.get(t) ?? { t, depth: null, swe: null, temp: null };
-				// Snow depth sensors report spurious negatives/zeros on glitches; keep them as null.
-				if (code === 'SNWD') p.depth = v.value !== null && v.value >= 0 ? v.value : null;
-				if (code === 'WTEQ') p.swe = v.value;
-				if (code === 'TOBS') p.temp = v.value;
-				byT.set(t, p);
-			}
-		}
-		out[st.stationTriplet] = [...byT.values()].sort((a, b) => parseLocal(a.t) - parseLocal(b.t));
-	}
+	for (const st of data) out[st.stationTriplet] = snotelPoints(st.data);
 	return out;
+}
+
+type SnotelElement = { stationElement: { elementCode: string }; values: { date: string; value: number | null }[] };
+
+/** Which ObsPoint field each SNOTEL element fills. */
+const SNOTEL_FIELD: Record<string, 'depth' | 'swe' | 'temp'> = { SNWD: 'depth', WTEQ: 'swe', TOBS: 'temp' };
+
+/** Merge one station's element series into hourly points, oldest first. */
+function snotelPoints(elements: SnotelElement[]): ObsPoint[] {
+	const byT = new Map<string, ObsPoint>();
+	for (const el of elements) {
+		const field = SNOTEL_FIELD[el.stationElement.elementCode];
+		if (!field) continue;
+		for (const v of el.values) {
+			const t = snotelTime(v.date);
+			const p = byT.get(t) ?? { t, depth: null, swe: null, temp: null };
+			// Snow depth sensors report spurious negatives on glitches; keep them as null.
+			p[field] = field === 'depth' && v.value !== null && v.value < 0 ? null : v.value;
+			byT.set(t, p);
+		}
+	}
+	return [...byT.values()].sort((a, b) => parseLocal(a.t) - parseLocal(b.t));
 }
 
 // ---- Geocoding (add a resort) -----------------------------------------

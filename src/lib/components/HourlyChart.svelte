@@ -21,7 +21,11 @@
 			.join(' ')
 	);
 	const total = $derived(hours.reduce((a, h) => a + h.snowIn, 0));
-	const color = (x: number) => (x >= 0.5 ? 'var(--orange)' : x >= 0.2 ? 'var(--gold)' : 'var(--sand)');
+	function color(x: number) {
+		if (x >= 0.5) return 'var(--orange)';
+		if (x >= 0.2) return 'var(--gold)';
+		return 'var(--sand)';
+	}
 	const freezeY = $derived(32 >= tMin && 32 <= tMax ? ty(32) : null);
 </script>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import type { Range, Resort, Summary } from '#lib/core/types.ts';
 	import type { DayScore, Tier } from '#lib/core/recommend.ts';
 	import { TIER_LABEL, tierFor } from '#lib/core/recommend.ts';
@@ -18,7 +19,7 @@
 		weekend = null
 	}: {
 		resort: Resort;
-		summary: (Pick<Summary, 'chairs' | 'next72'> & { weekendChairs?: Summary['weekendChairs'] | null }) | null;
+		summary: (Pick<Summary, 'chairs' | 'next72'> & { weekendChairs?: NonNullable<Summary['weekendChairs']> | null }) | null;
 		best: DayScore | null;
 		obs?: { new24: number | null } | null;
 		onpin?: (id: string, pinned: boolean) => void;
@@ -32,8 +33,13 @@
 		skip: { stub: 'var(--ink)', ink: 'var(--paper)', band: 'rgba(255,248,234,0.3)', flake: '#C7CEDB' },
 		none: { stub: '#E6D6B6', ink: 'var(--muted)', band: 'rgba(27,42,74,0.15)', flake: '#FFFFFF' }
 	};
-	const tier = $derived<Tier | 'none'>(best ? tierFor(best.score) : summary ? 'skip' : 'none');
+	// No pick day but a forecast means nothing worth going for; no forecast at all means no data yet.
+	const tier = $derived.by<Tier | 'none'>(() => {
+		if (best) return tierFor(best.score);
+		return summary ? 'skip' : 'none';
+	});
 	const st = $derived(STYLE[tier]);
+	const via = (b: DayScore) => (b.drive.route === 'US-285' ? ' via 285' : '');
 	const n72 = $derived(weekend ?? summary?.next72 ?? null);
 	// Weekend mode slides the chairlift to Fri–Sun (older summaries without it keep the next 72 h).
 	const wkChairs = $derived(weekend && summary?.weekendChairs?.length ? summary.weekendChairs : null);
@@ -42,7 +48,7 @@
 		[
 			// With a pick day: when to leave for it, and the predicted drive. Otherwise region + normal drive.
 			best ? `Leave ${fmtClock(best.drive.leave, true)} ${dayName(best.date).slice(0, 3)}` : resort.region,
-			best ? `${fmtDrive(best.drive.minutes)}${best.drive.route === 'US-285' ? ' via 285' : ''}` : fmtDrive(resort.drive_min),
+			best ? fmtDrive(best.drive.minutes) + via(best) : fmtDrive(resort.drive_min),
 			obs?.new24 && obs.new24 >= 1 ? `+${Math.round(obs.new24)}″ 24 h` : null
 		]
 			.filter(Boolean)
@@ -51,7 +57,7 @@
 </script>
 
 <article class="ticket">
-	<a class="hit" href={`/resort/${resort.id}`} aria-label={`${resort.name} details`}></a>
+	<a class="hit" href={resolve('/resort/[id]', { id: resort.id })} aria-label={`${resort.name} details`}></a>
 	<div class="main">
 		<div class="names">
 			<h3 class="display name">{resort.name}</h3>

@@ -15,7 +15,8 @@ The owner wants it easy to use one-handed on a phone: pin resorts, organize them
 
 ```sh
 npm run check   # svelte-check, must be 0 errors
-npm test        # vitest, src/lib/core/core.test.ts
+npm run lint    # ESLint + SonarJS (same rules as the SonarQube IDE extension) + Svelte, must be clean
+npm test        # vitest, src/lib/core/*.test.ts
 ```
 UI changes: screenshot at 390×844 with Playwright, saving under `.playwright-mcp/` (other paths are refused).
 
@@ -35,6 +36,10 @@ UI changes: screenshot at 390×844 with Playwright, saving under `.playwright-mc
 - Use **npm only**. A `pnpm install` on top of the npm tree symlinks Kit, Vite then loads two copies of Kit's client, and `invalidateAll`/`deserialize` silently do nothing or throw ("parse before init_transport"). Fix: `rm -rf node_modules && npm ci`.
 - `wrangler secret put` under Claude Code's `!` has no TTY: it never prompts and stores an **empty** secret.
   Set secrets with `npx wrangler secret bulk .dev.vars` (git-ignored file, prints names only) or in a real terminal.
+- Internal links use `resolve()` from `$app/paths` (`resolve('/resort/[id]', { id })`); lint enforces it.
+- Local D1 data is keyed by `database_id`. The old test data sits under the placeholder id
+  `00000000-…`; to view it, run `wrangler dev` with a copy of the built config using that id and
+  `--persist-to .wrangler/state`, plus `--var APP_PASSCODE:` to run open without the real passcodes.
 - New deps with install scripts are blocked by npm `allowScripts`: run `npm approve-scripts <pkg>` then `npm rebuild`.
 
 ## Cron and the CPU budget

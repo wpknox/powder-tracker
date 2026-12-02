@@ -89,6 +89,27 @@ Not exercised yet: adding a custom resort through `/manage` search (the
   hidden input, so the owner types it there and nowhere else. For local tests use throwaway values in
   `.dev.vars` (git-ignored) and delete the file afterwards.
 
+## Lint / SonarQube cleanup (2026-12-02)
+
+`npm run lint` (ESLint 10 + eslint-plugin-sonarjs + typescript-eslint + eslint-plugin-svelte; config in
+`eslint.config.js`) went from 76 problems to 0. It's the same SonarJS engine as the owner's VS Code
+extension, so their editor warnings should mostly be gone; `.svelte` and CSS coverage may differ a little.
+- Split the long functions into named helpers with no change in behaviour: `runStage` (one function per
+  stage), `evaluateAlerts` (three rules plus a digest), `buildSummary` (`buildDay`), `scoreDay`/`makePick`,
+  SNOTEL parsing, GPX parsing, and the resort page loader. New test for `deltaText`; 50 tests pass.
+- Deprecated Kit APIs replaced: `invalidateAll` → `refreshAll`, `json()` → `Response.json()`. Internal
+  links use `resolve()`.
+- One rule is off for `.svelte` only (`sonarjs/no-use-of-empty-return-value`): it misreads
+  `{@render snippet()}`.
+- Added a `prepare` script (`svelte-kit sync`): `npm install` had removed Kit's generated `$app/tsconfig`
+  link, which broke vitest until the next sync.
+- Exercised at 390×844 on the built app: Forecast, resort, Organize (arrow-key reorder + Saved pill),
+  Alerts (Random topic), and pin/unpin from the Forecast tab. No console errors. **Not deployed yet**:
+  the live site still runs the pre-lint code; `npm run deploy` when ready.
+- `npm audit`: 5 high findings, all `ws` inside wrangler/miniflare (local dev only, not in the deployed
+  Worker). They were there before this work; wait for a wrangler release that fixes them, and don't
+  run `audit fix --force`.
+
 ## Deploy progress (2026-12-02)
 
 Done:

@@ -3,10 +3,8 @@
 	import { ago } from '#lib/format.ts';
 
 	let { data, form } = $props();
-	let topic = $state('');
-	$effect.pre(() => {
-		topic = data.settings.ntfyTopic;
-	});
+	// Follows the saved topic after each save; "Make one up" overwrites it locally until then.
+	let topic = $derived(data.settings.ntfyTopic);
 
 	function randomTopic() {
 		const a = new Uint8Array(12);

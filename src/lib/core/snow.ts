@@ -234,6 +234,74 @@ function rangeFor(id: string, ctx: RangeCtx, ensId = id): Range {
 	return { mid: round1(mid), lo: round1(Math.min(lo, mid)), hi: round1(Math.max(hi, mid)) };
 }
 
+const roundOrNull = (x: number | null, step = 1) => (x === null ? null : Math.round(x / step) * step);
+const maxOf = (xs: number[]) => (xs.length ? Math.max(...xs) : null);
+const minOf = (xs: number[]) => (xs.length ? Math.min(...xs) : null);
+const present = (xs: (number | null)[]) => xs.filter((x): x is number => x !== null);
+
+/** Snow-weighted temperature while it snowed, in °F (null if it didn't). */
+function snowTempOf(window: Hour[]): number | null {
+	const snowing = window.filter((h) => h.snowIn > 0.05 && h.tempF !== null);
+	const w = snowing.reduce((s, h) => s + h.snowIn, 0);
+	return w > 0 ? snowing.reduce((s, h) => s + h.tempF! * h.snowIn, 0) / w : null;
+}
+
+/** Rain at the base: the snow level (≈ freezing level − 1,000 ft) above the base, or warm at the base, while it's wet. */
+function rainRiskOf(wet: Hour[], resort: Pick<Resort, 'base_ft' | 'forecast_ft'>): boolean {
+	const lapse = (resort.forecast_ft - resort.base_ft) * 0.0035; // ~3.5°F per 1000 ft
+	const snowLevelAboveBase = (h: Hour) => h.fzlFt !== null && h.fzlFt - 1000 > resort.base_ft;
+	const warmAtBase = (h: Hour) => h.tempF !== null && h.tempF + lapse > 34;
+	return wet.some((h) => h.precipIn > 0.02 && (snowLevelAboveBase(h) || warmAtBase(h)));
+}
+
+/** One model's name if a single model covers the day, 'mix' if several, null if none. */
+function sourceOf(dayHours: Hour[]): ModelKey | 'mix' | null {
+	const srcs = new Set(dayHours.map((h) => h.src).filter(Boolean));
+	if (srcs.size === 1) return [...srcs][0] as ModelKey;
+	return srcs.size ? 'mix' : null;
+}
+
+function buildDay(
+	date: string,
+	i: number,
+	dayHours: Hour[],
+	ctx: RangeCtx,
+	resort: Pick<Resort, 'base_ft' | 'forecast_ft'>
+): DaySummary {
+	const d = rangeFor(`d:${date}`, ctx);
+	const on = rangeFor(`on:${date}`, ctx);
+	const dy = rangeFor(`day:${date}`, ctx);
+	const temps = present(dayHours.map((h) => h.tempF));
+	// The ski day's snow falls from 4 pm the day before to 4 pm.
+	const [wFrom, wTo] = [`${addDays(date, -1)}T16:00`, `${date}T16:00`];
+	const window = ctx.hours.filter((h) => h.t >= wFrom && h.t < wTo);
+	const skiHours = dayHours.filter((h) => h.t.slice(11) >= '06:00' && h.t.slice(11) < '16:00');
+	const wet = window.filter((h) => h.precipIn > 0.01);
+	const fzl = maxOf(present(wet.map((h) => h.fzlFt)));
+	const hasEns = !!ctx.ens?.windows[`d:${date}`];
+	return {
+		date,
+		snow: d.mid,
+		lo: d.lo,
+		hi: d.hi,
+		overnight: on.mid,
+		onLo: on.lo,
+		onHi: on.hi,
+		day: dy.mid,
+		dayLo: dy.lo,
+		dayHi: dy.hi,
+		hiF: roundOrNull(maxOf(temps)),
+		loF: roundOrNull(minOf(temps)),
+		snowTempF: roundOrNull(snowTempOf(window)),
+		gustMph: roundOrNull(maxOf(present(skiHours.map((h) => h.gustMph)))),
+		// Snow level sits roughly 1,000 ft below the freezing level.
+		fzlFt: roundOrNull(fzl === null ? null : fzl - 1000, 100),
+		rainRisk: rainRiskOf(wet, resort),
+		src: sourceOf(dayHours),
+		lowConfidence: i >= 7 || (!hasEns && i >= 5 && d.hi - d.lo > Math.max(4, d.mid))
+	};
+}
+
 export function buildSummary(
 	blob: ForecastBlob,
 	ens: EnsembleBlob | null,
@@ -259,50 +327,7 @@ export function buildSummary(
 		if (`${date}T23:00` > lastHour) break;
 		const dayHours = hours.filter((h) => h.t.startsWith(date));
 		if (!dayHours.some((h) => h.src)) break;
-		const d = rangeFor(`d:${date}`, ctx);
-		const on = rangeFor(`on:${date}`, ctx);
-		const dy = rangeFor(`day:${date}`, ctx);
-		const temps = dayHours.map((h) => h.tempF).filter((x): x is number => x !== null);
-		const [wFrom, wTo] = [`${addDays(date, -1)}T16:00`, `${date}T16:00`];
-		const window = hours.filter((h) => h.t >= wFrom && h.t < wTo);
-		const snowing = window.filter((h) => h.snowIn > 0.05 && h.tempF !== null);
-		const snowW = snowing.reduce((s, h) => s + h.snowIn, 0);
-		const snowTempF = snowW > 0 ? snowing.reduce((s, h) => s + h.tempF! * h.snowIn, 0) / snowW : null;
-		const skiHours = dayHours.filter((h) => h.t.slice(11) >= '06:00' && h.t.slice(11) < '16:00');
-		const gusts = skiHours.map((h) => h.gustMph).filter((x): x is number => x !== null);
-		const wet = window.filter((h) => h.precipIn > 0.01);
-		// Snow level sits roughly 1,000 ft below the freezing level. Rain at the
-		// base is a risk when the snow level climbs above the base while it's wet.
-		const fzls = wet.map((h) => h.fzlFt).filter((x): x is number => x !== null);
-		const fzlFt = fzls.length ? Math.max(...fzls) - 1000 : null;
-		const lapse = (resort.forecast_ft - resort.base_ft) * 0.0035; // ~3.5°F per 1000 ft
-		const rainRisk = wet.some(
-			(h) =>
-				h.precipIn > 0.02 &&
-				((h.fzlFt !== null && h.fzlFt - 1000 > resort.base_ft) || (h.tempF !== null && h.tempF + lapse > 34))
-		);
-		const srcs = new Set(dayHours.map((h) => h.src).filter(Boolean));
-		const hasEns = !!ens?.windows[`d:${date}`];
-		days.push({
-			date,
-			snow: d.mid,
-			lo: d.lo,
-			hi: d.hi,
-			overnight: on.mid,
-			onLo: on.lo,
-			onHi: on.hi,
-			day: dy.mid,
-			dayLo: dy.lo,
-			dayHi: dy.hi,
-			hiF: temps.length ? Math.round(Math.max(...temps)) : null,
-			loF: temps.length ? Math.round(Math.min(...temps)) : null,
-			snowTempF: snowTempF === null ? null : Math.round(snowTempF),
-			gustMph: gusts.length ? Math.round(Math.max(...gusts)) : null,
-			fzlFt: fzlFt === null ? null : Math.round(fzlFt / 100) * 100,
-			rainRisk,
-			src: srcs.size === 1 ? ([...srcs][0] as ModelKey) : srcs.size ? 'mix' : null,
-			lowConfidence: i >= 7 || (!hasEns && i >= 5 && d.hi - d.lo > Math.max(4, d.mid))
-		});
+		days.push(buildDay(date, i, dayHours, ctx, resort));
 	}
 
 	const models72: Partial<Record<ModelKey, number>> = {};

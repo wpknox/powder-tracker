@@ -19,14 +19,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.role = await roleFromCookie(event.cookies.get(AUTH_COOKIE));
 	}
 
-	switch (access(path, event.request.method, event.locals.role)) {
-		case 'login':
-			redirect(303, `/login?next=${encodeURIComponent(path + event.url.search)}`);
-		case 'unauthorized':
-			return new Response('Unauthorized', { status: 401 });
-		case 'forbidden':
-			if (path.startsWith('/api/') || event.request.method !== 'GET') return new Response('Forbidden', { status: 403 });
-			error(403, 'This page is only for the owner.');
+	const decision = access(path, event.request.method, event.locals.role);
+	if (decision === 'login') redirect(303, `/login?next=${encodeURIComponent(path + event.url.search)}`);
+	if (decision === 'unauthorized') return new Response('Unauthorized', { status: 401 });
+	if (decision === 'forbidden') {
+		if (path.startsWith('/api/') || event.request.method !== 'GET') return new Response('Forbidden', { status: 403 });
+		error(403, 'This page is only for the owner.');
 	}
 
 	const response = await resolve(event);

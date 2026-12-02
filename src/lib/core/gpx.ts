@@ -34,8 +34,19 @@ export interface GpxSummary {
 const M_TO_FT = 3.28084;
 
 function attr(tag: string, name: string): string | null {
-	const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*["']([^"']+)["']`));
+	const m = new RegExp(`\\b${name}\\s*=\\s*["']([^"']+)["']`).exec(tag);
 	return m ? m[1] : null;
+}
+
+/** One <trkpt>: its attributes (`head`) and children (`body`). Null without a valid lat/lon. */
+function parsePoint(head: string, body: string): TrackPoint | null {
+	const lat = Number(attr(head, 'lat'));
+	const lon = Number(attr(head, 'lon'));
+	if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+	const ele = /<ele>([^<]+)<\/ele>/.exec(body);
+	const time = /<time>([^<]+)<\/time>/.exec(body);
+	const t = time ? Date.parse(time[1].trim()) : NaN;
+	return { lat, lon, ele: ele ? Number(ele[1]) : null, time: Number.isFinite(t) ? t : null };
 }
 
 export function parsePoints(xml: string): TrackPoint[][] {
@@ -48,15 +59,8 @@ export function parsePoints(xml: string): TrackPoint[][] {
 		let pm: RegExpExecArray | null;
 		ptRe.lastIndex = 0;
 		while ((pm = ptRe.exec(sm[1]))) {
-			const head = pm[1] ?? pm[3] ?? '';
-			const body = pm[2] ?? '';
-			const lat = Number(attr(head, 'lat'));
-			const lon = Number(attr(head, 'lon'));
-			if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-			const ele = body.match(/<ele>([^<]+)<\/ele>/);
-			const time = body.match(/<time>([^<]+)<\/time>/);
-			const t = time ? Date.parse(time[1].trim()) : NaN;
-			pts.push({ lat, lon, ele: ele ? Number(ele[1]) : null, time: Number.isFinite(t) ? t : null });
+			const pt = parsePoint(pm[1] ?? pm[3] ?? '', pm[2] ?? '');
+			if (pt) pts.push(pt);
 		}
 		if (pts.length >= 2) segs.push(pts);
 	}
@@ -127,13 +131,13 @@ export function splitByTrend(pts: TrackPoint[], hysteresisM = 30): TrackPoint[][
 	let dir: 1 | -1 | 0 = 0;
 	for (let i = 1; i < pts.length; i++) {
 		if (dir === 0) {
-			if (Math.abs(ele[i] - ele[start]) >= hysteresisM) {
-				dir = ele[i] > ele[start] ? 1 : -1;
-				extreme = i;
-			}
+			// No trend yet: wait until we've moved far enough from the start to know which way.
+			const moved = ele[i] - ele[start];
+			if (Math.abs(moved) >= hysteresisM) [dir, extreme] = [Math.sign(moved) as 1 | -1, i];
 			continue;
 		}
-		if ((dir === 1 && ele[i] >= ele[extreme]) || (dir === -1 && ele[i] <= ele[extreme])) {
+		// Still climbing (or still descending): move the extreme along.
+		if ((ele[i] - ele[extreme]) * dir >= 0) {
 			extreme = i;
 		} else if (Math.abs(ele[i] - ele[extreme]) >= hysteresisM) {
 			out.push(pts.slice(start, extreme + 1));

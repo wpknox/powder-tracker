@@ -145,7 +145,8 @@ export function fmtClock(min: number, short = false): string {
 	const h = Math.floor(m / 60);
 	const h12 = h % 12 || 12;
 	const hm = `${h12}:${String(m % 60).padStart(2, '0')}`;
-	return short && h < 12 ? hm : `${hm}${h < 12 ? ' am' : ' pm'}`;
+	if (h >= 12) return `${hm} pm`;
+	return short ? hm : `${hm} am`;
 }
 
 export const parseClock = (hhmm: string): number => {

@@ -16,7 +16,7 @@ export async function load() {
 	const fetched = Object.values(summaries)
 		.map((s) => s?.fetchedAt)
 		.filter((x): x is string => !!x)
-		.sort();
+		.sort((a, b) => a.localeCompare(b));
 	return {
 		resorts,
 		groups,

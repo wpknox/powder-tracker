@@ -17,7 +17,7 @@ export const snotelTime = (s: string) => s.replace(' ', 'T').slice(0, 16);
 export function smooth(points: ObsPoint[]): (number | null)[] {
 	return points.map((_, i) => {
 		const w = [points[i - 1]?.depth, points[i].depth, points[i + 1]?.depth].filter(
-			(x): x is number => x !== null && x !== undefined
+			(x): x is number => typeof x === 'number'
 		);
 		if (!w.length) return null;
 		w.sort((a, b) => a - b);

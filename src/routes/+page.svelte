@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import TicketCard from '#lib/components/TicketCard.svelte';
 	import PickCard from '#lib/components/PickCard.svelte';
 	import RefreshButton from '#lib/components/RefreshButton.svelte';
@@ -76,7 +77,7 @@
 			.then(async (res) => res.ok && ((await res.json()) as { type: string }).type === 'success')
 			.catch(() => false);
 		// Keep the override on success: it is what the server now holds, even if the refetch lags.
-		if (ok) await invalidateAll();
+		if (ok) await refreshAll();
 		else delete override[id];
 	}
 
@@ -169,7 +170,7 @@
 				{#if view === 'pinned'}
 					Nothing pinned yet. Tap ☆ on a resort under <button class="linkish" onclick={() => (view = 'all')}>All</button> to pin it here.
 				{:else}
-					No resorts in this group yet. Add some on the <a href="/manage">Organize</a> page.
+					No resorts in this group yet. Add some on the <a href={resolve('/manage')}>Organize</a> page.
 				{/if}
 			</div>
 		{/each}
@@ -183,8 +184,8 @@
 	</div>
 
 	<div class="manage">
-		{#if owner}<a class="btn secondary small" href="/manage">Organize resorts</a>{/if}
-		<a class="btn secondary small" href="/help">How it works</a>
+		{#if owner}<a class="btn secondary small" href={resolve('/manage')}>Organize resorts</a>{/if}
+		<a class="btn secondary small" href={resolve('/help')}>How it works</a>
 	</div>
 
 	<p class="credit">

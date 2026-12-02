@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { fmtIn } from '#lib/core/snow.ts';
 	import { addDays, dayName, monthDay, parseLocal, shortDate } from '#lib/core/time.ts';
@@ -58,7 +59,7 @@
 				{@const meas = days.map((d) => t.measured[d]).filter((x): x is number => x !== null && x !== undefined)}
 				<article class="ticket" id={`s${t.id}`} class:past={t.end! < data.today}>
 					<div class="body">
-						<a class="display name" href={`/resort/${t.resort.id}`}>{t.resort.name}</a>
+						<a class="display name" href={resolve('/resort/[id]', { id: t.resort.id })}>{t.resort.name}</a>
 						<span class="muted small">{shortDate(t.start!)} – {shortDate(t.end!)}</span>
 						{#if inRange.length}
 							<div class="mini" aria-label="Forecast for the trip">
@@ -111,7 +112,7 @@
 				{@const dates = s.snapshot ? s.snapshot.days.slice(0, 7).map((d) => d.date) : []}
 				<article class="card" id={`s${s.id}`}>
 					<div class="row between">
-						<a class="display name" href={`/resort/${s.resort.id}`}>{s.resort.name}</a>
+						<a class="display name" href={resolve('/resort/[id]', { id: s.resort.id })}>{s.resort.name}</a>
 						<span class="muted small">saved {ago(s.createdAt)}</span>
 					</div>
 					{#if s.note}<p class="note">{s.note}</p>{/if}

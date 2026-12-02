@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import { flip } from 'svelte/animate';
 	import { fmtDrive } from '#lib/core/time.ts';
 	import { dragStep, moveItem, sameOrder } from '#lib/core/reorder.ts';
@@ -52,7 +53,7 @@
 		// On success the local order is what the server holds, so keep showing it.
 		// On failure, fall back to the server's copy.
 		if (!ok && !drag) localPinned = null;
-		invalidateAll();
+		refreshAll();
 	}
 
 	function setPinned(id: string, on: boolean) {
@@ -97,8 +98,12 @@
 		drag = null;
 		if (localPinned && !sameOrder(localPinned, serverPinned)) saveOrder();
 	}
+	function pillText(saving: number, flash: 'saved' | 'error' | null) {
+		if (saving > 0) return 'Saving…';
+		return flash === 'saved' ? 'Saved ✓' : "Couldn't save. Check your connection.";
+	}
 	function keyMove(e: KeyboardEvent, id: string) {
-		const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+		const d = ({ ArrowUp: -1, ArrowDown: 1 } as Record<string, number>)[e.key] ?? 0;
 		if (!d) return;
 		e.preventDefault();
 		const i = pinnedIds.indexOf(id);
@@ -157,7 +162,7 @@
 			<button type="button" class="btn secondary small" onclick={() => (editing = null)}>Cancel</button>
 		</div>
 	</form>
-	<form method="POST" action="?/remove" use:enhance={(e) => { if (!confirm(`Remove ${r.name}? Its forecasts go with it.`)) return e.cancel(); return tracked()(); }}>
+	<form method="POST" action="?/remove" use:enhance={(e) => { if (!confirm(`Remove ${r.name}? Its forecasts go with it.`)) { e.cancel(); return; } return tracked()(); }}>
 		<input type="hidden" name="id" value={r.id} />
 		<button class="linkish">Remove {r.name}</button>
 	</form>
@@ -165,9 +170,9 @@
 
 <div class="page">
 	<header class="page-head">
-		<a class="back" href="/">‹ Forecast</a>
+		<a class="back" href={resolve('/')}>‹ Forecast</a>
 		<h1>Organize</h1>
-		<p class="lead">Pin the resorts you care about, put them in your order, and group them. <a href="/help">How it works</a></p>
+		<p class="lead">Pin the resorts you care about, put them in your order, and group them. <a href={resolve('/help')}>How it works</a></p>
 	</header>
 
 	{#if form?.error}<p class="err" role="alert">{form.error}</p>{/if}
@@ -248,7 +253,7 @@
 					<span><b>{g.name}</b> <span class="muted small">· {data.resorts.filter((r) => r.groups.includes(g.id)).map((r) => r.name).join(', ') || 'empty'}</span></span>
 					<div class="row tools">
 						<button class="icon-btn" aria-label={`Rename ${g.name}`} onclick={() => (renaming = g.id)}>✎</button>
-						<form method="POST" action="?/deleteGroup" use:enhance={(e) => { if (!confirm(`Delete group ${g.name}?`)) return e.cancel(); return tracked()(); }}>
+						<form method="POST" action="?/deleteGroup" use:enhance={(e) => { if (!confirm(`Delete group ${g.name}?`)) { e.cancel(); return; } return tracked()(); }}>
 							<input type="hidden" name="id" value={g.id} />
 							<button class="icon-btn" aria-label={`Delete ${g.name}`}>✕</button>
 						</form>
@@ -308,7 +313,7 @@
 
 {#if saving > 0 || flash}
 	<div class="savepill" class:err={!saving && flash === 'error'} role="status" aria-live="polite">
-		{saving > 0 ? 'Saving…' : flash === 'saved' ? 'Saved ✓' : "Couldn't save. Check your connection."}
+		{pillText(saving, flash)}
 	</div>
 {/if}
 

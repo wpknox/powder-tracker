@@ -2,7 +2,29 @@ import { error, fail } from '@sveltejs/kit';
 import { db, getGroups, getResort, getSettings, getState, latestForecast } from '#lib/server/db.ts';
 import { buildHours, type HourMode } from '#lib/core/snow.ts';
 import { addDays, nowLocalHour } from '#lib/core/time.ts';
-import type { ModelKey } from '#lib/core/types.ts';
+import type { Hour, ModelKey } from '#lib/core/types.ts';
+
+type HourPoint = { t: string; snowIn: number; tempF: number | null };
+
+/** The next 72 h from now for one model (or the blend), rounded for the chart. */
+function next72(hrs: Hour[], m: HourMode, nowHour: string): HourPoint[] {
+	const i0 = Math.max(0, hrs.findIndex((h) => h.t === nowHour));
+	return hrs
+		.slice(i0, i0 + 72)
+		.filter((h) => m === 'blend' || h.src)
+		.map((h) => ({ t: h.t, snowIn: Math.round(h.snowIn * 100) / 100, tempF: h.tempF === null ? null : Math.round(h.tempF) }));
+}
+
+/** Snow per calendar day from today on, over the hours the model covers. */
+function dailyTotals(hrs: Hour[], today: string): Record<string, number> {
+	const byDay: Record<string, number> = {};
+	for (const h of hrs) {
+		if (!h.src || h.t < today) continue;
+		const d = h.t.slice(0, 10);
+		byDay[d] = (byDay[d] ?? 0) + h.snowIn;
+	}
+	return Object.fromEntries(Object.entries(byDay).map(([k, v]) => [k, Math.round(v * 10) / 10]));
+}
 
 export async function load({ params, locals }) {
 	const resort = await getResort(params.id);
@@ -13,23 +35,13 @@ export async function load({ params, locals }) {
 
 	// Hourly next 72 h and daily totals per model, for the comparison toggle.
 	const modes: HourMode[] = ['blend', ...((blob ? Object.keys(blob.models) : []) as ModelKey[])];
-	const hourly: Partial<Record<HourMode, { t: string; snowIn: number; tempF: number | null }[]>> = {};
+	const hourly: Partial<Record<HourMode, HourPoint[]>> = {};
 	const dailyByModel: Partial<Record<HourMode, Record<string, number>>> = {};
 	if (blob) {
 		for (const m of modes) {
 			const hrs = buildHours(blob, resort, nowHour, m);
-			const i0 = hrs.findIndex((h) => h.t === nowHour);
-			hourly[m] = hrs
-				.slice(Math.max(0, i0), Math.max(0, i0) + 72)
-				.filter((h) => m === 'blend' || h.src)
-				.map((h) => ({ t: h.t, snowIn: Math.round(h.snowIn * 100) / 100, tempF: h.tempF === null ? null : Math.round(h.tempF) }));
-			const byDay: Record<string, number> = {};
-			for (const h of hrs) {
-				if (!h.src || h.t < today) continue;
-				const d = h.t.slice(0, 10);
-				byDay[d] = (byDay[d] ?? 0) + h.snowIn;
-			}
-			dailyByModel[m] = Object.fromEntries(Object.entries(byDay).map(([k, v]) => [k, Math.round(v * 10) / 10]));
+			hourly[m] = next72(hrs, m, nowHour);
+			dailyByModel[m] = dailyTotals(hrs, today);
 		}
 	}
 

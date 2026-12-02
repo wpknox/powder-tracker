@@ -15,6 +15,8 @@
 	} = $props();
 
 	const val = (d: DaySummary) => (values ? (values[d.date] ?? 0) : d.snow);
+	const rangeLabel = (d: DaySummary) =>
+		!values && d.lo !== null ? `, likely ${Math.round(d.lo)} to ${Math.round(d.hi ?? 0)} inches` : '';
 	const max = $derived(Math.max(6, ...days.map((d) => (values ? val(d) : (d.hi ?? d.snow)))));
 	const pct = (x: number) => `${Math.min(100, (x / max) * 100)}%`;
 </script>
@@ -26,7 +28,7 @@
 			class:faded={d.lowConfidence}
 			class:sel={selected === d.date}
 			aria-pressed={selected === d.date}
-			aria-label={`${dayName(d.date, true)}: ${fmtIn(val(d))}${!values && d.lo !== null ? `, likely ${Math.round(d.lo)} to ${Math.round(d.hi ?? 0)} inches` : ''}`}
+			aria-label={`${dayName(d.date, true)}: ${fmtIn(val(d))}${rangeLabel(d)}`}
 			onclick={() => (selected = selected === d.date ? null : d.date)}
 		>
 			<span class="v mono">{val(d) >= 0.5 ? Math.round(val(d)) : ''}</span>
