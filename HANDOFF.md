@@ -89,27 +89,28 @@ Not exercised yet: adding a custom resort through `/manage` search (the
   hidden input, so the owner types it there and nowhere else. For local tests use throwaway values in
   `.dev.vars` (git-ignored) and delete the file afterwards.
 
-## Next: deploy (do this first)
+## Deploy progress (2026-12-02)
 
-1. The owner runs `! npx wrangler login`; their token had expired at the end of session 2.
-2. `npx wrangler d1 create powder-tracker`, then paste the returned `database_id` into `wrangler.jsonc`. It's
-   currently the placeholder `00000000-0000-0000-0000-000000000000`. The ID is safe to commit: it is useless
-   without the owner's Cloudflare login.
-3. `npm run db:migrate:remote`
-4. Re-check `curl -m 15 https://api.open-meteo.com/` (see Loose ends), then `npm run deploy`. Note the
-   `*.workers.dev` URL. It answers 503 "locked" until step 5, which is expected.
-5. **The owner** runs `! npx wrangler secret put APP_PASSCODE` and types a passcode of 12+ characters at the
-   prompt. Optional, later: `VIEWER_PASSCODE` for friends.
-6. **The owner** turns on Access, with Claude walking them through it: Workers & Pages → powder-tracker →
-   Settings → Domains & Routes → workers.dev → Enable Cloudflare Access. Then edit the Access policy to
-   allow only their email and set the session to 1 month. Check from a private window that a stranger
-   gets the Cloudflare sign-in, not the app.
-7. On the deployed site, run **Refresh** once from the Forecast tab. Then watch `npx wrangler tail` through a
-   full hour of cron slots for `exceeded CPU` or failing stages.
-8. Owner: open the URL in Safari → Share → Add to Home Screen. On the Alerts tab, check the arrival time (8:30),
-   make a random ntfy topic, save, subscribe in the ntfy app, and press Send test. The remote DB starts empty,
-   so pins, groups and settings need setting again (the local ones are test data).
-9. Commit the real `database_id` and push. Update README's Deploy section to mention Access.
+Done:
+- **Live at https://powder-tracker.misty-cell-863d.workers.dev.** D1 database `powder-tracker`
+  (`ad8c13c2-…`, WNAM) has been created and migrated, and the 5-minute cron is deployed.
+- `APP_PASSCODE` and `VIEWER_PASSCODE` are set (16 and 18 characters), uploaded with
+  `wrangler secret bulk .dev.vars`. A first try with `! wrangler secret put` stored empty values: see
+  CLAUDE.md. Checked live: strangers are redirected to login, `/api/*` answers 401, and a wrong code waits
+  1.5 s.
+- Cron works from Cloudflare: forecasts for 9 resorts were stored within minutes of deploying.
+  Open-Meteo still times out from the dev machine; that's a local network issue only.
+
+Still to do:
+1. **The owner turns on Cloudflare Access**, with Claude walking them through it: Workers & Pages →
+   powder-tracker → Settings → Domains & Routes → workers.dev → Enable Cloudflare Access. Edit the policy to
+   allow only their email; session 1 month. Check from a private window that a stranger gets the Cloudflare
+   sign-in. Then curl the URL: the response should be Access's 302 or 403, not the app.
+2. After an hour, check that ensembles and SNOTEL have filled in (`ensemble_runs`, `obs_daily`), and run
+   `npx wrangler tail` to look for `exceeded CPU`.
+3. Owner: sign in on the phone, Add to Home Screen, then set the arrival time, pins, groups and the ntfy topic
+   (the remote DB starts empty).
+4. Update README's Deploy section: mention Access and `secret bulk`.
 
 ## After deploy: the owner's priorities
 

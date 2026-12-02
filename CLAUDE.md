@@ -33,6 +33,8 @@ UI changes: screenshot at 390×844 with Playwright, saving under `.playwright-mc
 - `tsconfig.json` must extend `$app/tsconfig`, keep `$app/types` in `types`, and exclude `src/service-worker.ts`.
 - Bindings: `import { env } from 'cloudflare:workers'`; types live in `Cloudflare.Env` in `src/app.d.ts`.
 - Use **npm only**. A `pnpm install` on top of the npm tree symlinks Kit, Vite then loads two copies of Kit's client, and `invalidateAll`/`deserialize` silently do nothing or throw ("parse before init_transport"). Fix: `rm -rf node_modules && npm ci`.
+- `wrangler secret put` under Claude Code's `!` has no TTY: it never prompts and stores an **empty** secret.
+  Set secrets with `npx wrangler secret bulk .dev.vars` (git-ignored file, prints names only) or in a real terminal.
 - New deps with install scripts are blocked by npm `allowScripts`: run `npm approve-scripts <pkg>` then `npm rebuild`.
 
 ## Cron and the CPU budget
