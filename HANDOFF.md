@@ -15,11 +15,14 @@ The local dev D1 (`.wrangler`) now also has migrations 0005–0007; `/help` and 
 
 ## Next session
 
-1. **Owner:** connect the Cloudflare GitHub app to this repo (steps just below) so a push deploys again; set up
-   the Strava API app (README → Strava sync) so the new paging gets a real run; check the Roads banner and
-   leave times on a snowy weekend morning.
-2. **Ask the owner** whether the drive home should switch away from a closed road the way the drive up does
-   (`planHome` in `drive.ts` always takes the quickest route and ignores `closed`).
+1. **Walk the owner through setup** (they asked for help with both): the Cloudflare GitHub app link so a push
+   deploys again (steps just below), then the Strava API app (README → Strava sync) so the new paging gets a real
+   run. Then: check the Roads banner and leave times on a snowy weekend morning.
+2. **Drive home: keep moving (owner decision, 2026-12-02).** The owner will drive up to **30 min longer** to
+   avoid sitting in stopped traffic, especially after skiing, and a closed road is never acceptable. Today
+   `planHome` in `drive.ts` takes the quickest route and ignores `closed`. Build: drop closed routes when
+   another is open; among the rest, within fastest + 30 min, prefer the least queue time (the `PEAK_HOME` and
+   live-incident minutes, not free-flow minutes). Apply the same to the "better" leave-time tip. With tests.
 3. `npx wrangler tail` for a few slots now and then: no `exceeded CPU`, and a road push fires once on a real
    closure (`alerts_sent` rows starting `road:`).
 4. Later ideas (unchanged): tune `drive.ts` delays from `road_log` after a few storm weekends; ski logs for
