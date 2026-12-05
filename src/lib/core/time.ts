@@ -44,6 +44,7 @@ function hourFormat(tz: string): Intl.DateTimeFormat {
 			month: '2-digit',
 			day: '2-digit',
 			hour: '2-digit',
+			minute: '2-digit',
 			hourCycle: 'h23'
 		});
 		FORMATS.set(tz, f);
@@ -55,6 +56,13 @@ export function nowLocalHour(tz: string, now: Date = new Date()): string {
 	const parts = hourFormat(tz).formatToParts(now);
 	const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
 	return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:00`;
+}
+
+/** Minutes after midnight, now, in a timezone (for "leave now" times). */
+export function nowLocalMinutes(tz: string, now: Date = new Date()): number {
+	const parts = hourFormat(tz).formatToParts(now);
+	const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+	return get('hour') * 60 + get('minute');
 }
 
 export function todayLocal(tz: string, now: Date = new Date()): string {
@@ -149,4 +157,18 @@ export function weekendDates(nowHour: string, days: { date: string }[]): string[
 	const i = dates.findIndex((d) => dow(d) === 6 || dow(d) === 0);
 	if (i < 0) return [];
 	return dow(dates[i]) === 6 ? dates.slice(i, i + 2).filter((d) => dow(d) === 0 || dow(d) === 6) : [dates[i]];
+}
+
+/** Today stays on the resort page's leave times, and as a weekend day, until noon: there's still time to go. */
+export const TODAY_UNTIL_HOUR = 12;
+
+/**
+ * The weekend days you can look at one at a time: `weekendDates`, plus today on a Saturday
+ * until noon (after 10 am the weekend pick only counts Sunday, but you may still want today).
+ */
+export function weekendDays(nowHour: string, days: { date: string }[]): string[] {
+	const today = nowHour.slice(0, 10);
+	const dates = weekendDates(nowHour, days);
+	const satToday = dow(today) === 6 && Number(nowHour.slice(11, 13)) < TODAY_UNTIL_HOUR && days.some((d) => d.date === today);
+	return satToday && !dates.includes(today) ? [today, ...dates] : dates;
 }

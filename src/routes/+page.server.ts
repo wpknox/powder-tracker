@@ -4,8 +4,8 @@ import { corridorIssues, liveEvents, roadsFetchedAt } from '#lib/core/roads.ts';
 import { bluebirdDates } from '#lib/core/mountain.ts';
 import { routeRoads } from '#lib/core/drive.ts';
 import { accessTag, type Access } from '#lib/core/passes.ts';
-import { bestPerResort, weekendDates, windowSnow } from '#lib/core/recommend.ts';
-import { nowLocalHour } from '#lib/core/time.ts';
+import { bestPerResort, weekendDates, weekendPicks, windowSnow } from '#lib/core/recommend.ts';
+import { nowLocalHour, nowLocalMinutes, weekendDays } from '#lib/core/time.ts';
 
 const HOME_TZ = 'America/Denver';
 
@@ -28,17 +28,20 @@ export async function load({ locals }) {
 	else if (friend) access = await getPassAccess(resorts, friend.passes, nowHour.slice(0, 10), false);
 	const ticketIn = friend ? friend.ticketIn : settings.ticketIn;
 	const groupName = (id: number) => groups.find((g) => g.id === id)?.name ?? 'pass';
-	const extra = { live, conds, access, ticketIn, groupName, wind: await getPassWind() };
+	const extra = { live, conds, access, ticketIn, groupName, wind: await getPassWind(), nowMin: nowLocalMinutes(HOME_TZ) };
 	const best = bestPerResort(resorts, summaries, settings, nowHour, 'soon', extra);
-	const bestWeekend = bestPerResort(resorts, summaries, settings, nowHour, 'weekend', extra);
+	// The weekend over both days, and each day on its own (Sat / Sun chips).
+	const { both: bestWeekend, byDay: bestByDay } = weekendPicks(resorts, summaries, settings, nowHour, extra);
 	// Bluebird: NWS says mostly clear on a day with fresh snow.
 	for (const r of resorts) {
 		const s = summaries[r.id];
 		const blue = s ? bluebirdDates(s.days, states[r.id]?.nws?.sky) : [];
-		for (const b of [best[r.id], bestWeekend[r.id]]) if (b) b.bluebird = blue.includes(b.date);
+		const picks = [best[r.id], bestWeekend[r.id], ...Object.values(bestByDay).map((d) => d[r.id])];
+		for (const b of picks) if (b) b.bluebird = blue.includes(b.date);
 	}
 	const anyDays = Object.values(summaries).find((s) => s?.days.length)?.days ?? [];
 	const weekend = weekendDates(nowHour, anyDays);
+	const weekendDayList = weekendDays(nowHour, anyDays);
 	const fetched = Object.values(summaries)
 		.map((s) => s?.fetchedAt)
 		.filter((x): x is string => !!x)
@@ -56,6 +59,8 @@ export async function load({ locals }) {
 					{
 						summary: s ? { chairs: s.chairs, weekendChairs: s.weekendChairs ?? null, next72: s.next72, next48: s.next48, snowingNow: s.snowingNow } : null,
 						weekendSnow: s ? windowSnow(s.days, weekend) : null,
+						// One weekend day at a time, for the Sat / Sun chips.
+						daySnow: Object.fromEntries(weekendDayList.map((d) => [d, s ? windowSnow(s.days, [d]) : null])),
 						obs: o ? { new24: o.new24, new72: o.new72 } : null,
 						// Dump board: forecast snow over the next 7 days.
 						next7: s ? Math.round(s.days.slice(0, 7).reduce((a, d) => a + d.snow, 0) * 10) / 10 : null,
@@ -66,7 +71,9 @@ export async function load({ locals }) {
 		),
 		best,
 		bestWeekend,
+		bestByDay,
 		weekend,
+		weekendDays: weekendDayList,
 		nowHour,
 		oldestFetch: fetched[0] ?? null,
 		newestFetch: fetched[fetched.length - 1] ?? null,

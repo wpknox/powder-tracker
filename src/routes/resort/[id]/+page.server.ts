@@ -5,7 +5,7 @@ import { issuesOn, liveEvents, roadsFetchedAt } from '#lib/core/roads.ts';
 import { routeRoads } from '#lib/core/drive.ts';
 import { accessPart, type Access } from '#lib/core/passes.ts';
 import { buildHours, type HourMode } from '#lib/core/snow.ts';
-import { addDays, nowLocalHour } from '#lib/core/time.ts';
+import { addDays, nowLocalHour, nowLocalMinutes } from '#lib/core/time.ts';
 import type { Hour, ModelKey } from '#lib/core/types.ts';
 
 type HourPoint = { t: string; snowIn: number; tempF: number | null };
@@ -102,6 +102,8 @@ export async function load({ params, locals }) {
 		groups,
 		settings: { inchesPerDriveHour: settings.inchesPerDriveHour, arriveBy: settings.arriveBy, leaveResortAt: settings.leaveResortAt },
 		nowHour,
+		// To the minute, for "leave now" once today's leave time has passed.
+		nowMin: nowLocalMinutes(resort.tz),
 		vsReality,
 		// Saved notes are personal: viewers never receive them.
 		saved: locals.role !== 'owner' ? [] : saved.results as { id: number; kind: string; title: string | null; note: string | null; start_date: string | null; end_date: string | null; created_at: string }[],

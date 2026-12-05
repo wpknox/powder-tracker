@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { windDelay, customRoutes, fmtClock, parseClock, planDrive, planHome, roadSnowDelay, routeKey, routesFor } from './drive';
+import { windDelay, customRoutes, fmtClock, parseClock, planDrive, planHome, planNow, roadSnowDelay, routeKey, routesFor } from './drive';
 import { driveTip } from './recommend';
+import type { RoadEvent } from './roads';
 
 const TUE = '2027-01-12';
 const SAT = '2027-01-16';
@@ -125,5 +126,27 @@ describe('Kenosha wind', () => {
 	it('the drive home uses the afternoon gust', () => {
 		const p = planHome('eldora', 60, { date: SAT, overnightIn: 0, passGust: { am: null, pm: 80 } }, '15:30');
 		expect(p.gust).toBeNull();
+	});
+});
+
+describe('leaving now', () => {
+	const SAT = '2027-01-16';
+	it('leaving late on a Saturday gets you there later, and later still in the peak', () => {
+		const plan = planDrive('abasin', 85, { date: SAT, overnightIn: 0 }, '08:30');
+		const now = planNow('abasin', 85, { date: SAT, overnightIn: 0 }, plan.leave);
+		// Leaving at the planned time is the planned drive.
+		expect(now.minutes).toBe(plan.minutes);
+		expect(now.arrive).toBe(plan.leave + plan.minutes);
+		const later = planNow('abasin', 85, { date: SAT, overnightIn: 0 }, 9 * 60);
+		expect(later.leave).toBe(9 * 60);
+		expect(later.arrive).toBeGreaterThan(9 * 60 + 85);
+	});
+	it('a closed road loses, like the planned drive', () => {
+		// The Eisenhower Tunnel, westbound (I-70 mile 214–216).
+		const closure: RoadEvent = { id: 'x', feed: 'roadClosures', kind: 'closure', route: 'I-70', dir: 'W', title: 'Road closed.', where: '', mp: [214, 216], start: null, updated: 0 };
+		const open = planNow('breck', 110, { date: SAT, overnightIn: 0 }, 9 * 60);
+		const shut = planNow('breck', 110, { date: SAT, overnightIn: 0, live: [closure] }, 9 * 60);
+		expect(open.route).toBe('I-70');
+		expect(shut.route).toBe('US-285');
 	});
 });

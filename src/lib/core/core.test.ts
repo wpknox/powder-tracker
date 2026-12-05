@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { buildChairs, buildHours, buildSummary, buildWeekendChairs, ensembleWindows, fmtIn, snowRatio } from './snow';
-import { makePick, scoreDay, bestPerResort, weekendDates, windowSnow } from './recommend';
+import { makePick, scoreDay, bestPerResort, weekendDates, weekendPicks, windowSnow } from './recommend';
 import { deltaText, evaluateAlerts } from './alerts';
 import { dailyObs, summarizeObs, type ObsPoint } from './obs';
 import { summarizeGpx } from './gpx';
 import { dragStep, moveItem, sameOrder } from './reorder';
-import { addDays, addHours, dayType, isHoliday, nowLocalHour } from './time';
+import { addDays, addHours, dayType, isHoliday, nowLocalHour, nowLocalMinutes, weekendDays } from './time';
 import { DEFAULT_SETTINGS, type DaySummary, type ForecastBlob, type ModelSeries, type Summary } from './types';
 
 const N = 24 * 6;
@@ -256,6 +256,48 @@ describe('recommendation (doc worked example)', () => {
 		const none = makePick(bestPerResort([B], { b: { ...s, days: days.map((d) => ({ ...d, overnight: 0, day: 0, onLo: 0, dayLo: 0 })) } }, settings, '2026-12-08T20:00', 'weekend'), '2026-12-08', 'weekend');
 		expect(none?.headline).toMatch(/weekend/);
 	});
+	it('lets you look at each weekend day, keeping Saturday until noon', () => {
+		const days = Array.from({ length: 15 }, (_, i) => day(addDays('2026-12-07', i), 0));
+		expect(weekendDays('2026-12-08T07:00', days)).toEqual(['2026-12-12', '2026-12-13']);
+		expect(weekendDays('2026-12-12T09:00', days)).toEqual(['2026-12-12', '2026-12-13']);
+		expect(weekendDays('2026-12-12T11:00', days)).toEqual(['2026-12-12', '2026-12-13']); // the pick has moved on to Sunday
+		expect(weekendDays('2026-12-12T12:00', days)).toEqual(['2026-12-13']);
+		expect(weekendDays('2026-12-13T11:00', days)).toEqual(['2026-12-19', '2026-12-20']); // Sunday isn't kept
+	});
+	it('picks per weekend day as well as over both', () => {
+		const days = [day('2026-12-11', 0), day('2026-12-12', 2), day('2026-12-13', 9)];
+		const s: Summary = {
+			v: 1, builtAt: '', fetchedAt: '', ensembleAt: null, tz: 'America/Denver', nowHour: '2026-12-11T20:00', days, chairs: [],
+			next24: { mid: 0, lo: 0, hi: 0 }, next48: { mid: 0, lo: 0, hi: 0 }, next72: { mid: 0, lo: 0, hi: 0 }, models72: {}, snowingNow: false
+		};
+		const { both, byDay } = weekendPicks([B, A], { b: s, a: null }, settings, '2026-12-11T20:00');
+		expect(both['b']?.date).toBe('2026-12-13');
+		expect(byDay['2026-12-12']['b']?.date).toBe('2026-12-12');
+		expect(byDay['2026-12-13']['b']).toBe(both['b']); // scored once
+		expect(byDay['2026-12-12']['a']).toBeNull();
+		expect(Object.keys(byDay)).toEqual(['2026-12-12', '2026-12-13']);
+		// Saturday 11 am: the pick over both is Sunday's, but Saturday can still be looked at.
+		const late = weekendPicks([B], { b: s }, settings, '2026-12-12T11:00');
+		expect(late.both['b']?.date).toBe('2026-12-13');
+		expect(late.byDay['2026-12-12']['b']?.date).toBe('2026-12-12');
+	});
+	it('says leave now once today\'s leave time has passed', () => {
+		const today = '2026-12-12';
+		const s: Summary = {
+			v: 1, builtAt: '', fetchedAt: '', ensembleAt: null, tz: 'America/Denver', nowHour: `${today}T09:00`, days: [day(today, 10)], chairs: [],
+			next24: { mid: 0, lo: 0, hi: 0 }, next48: { mid: 0, lo: 0, hi: 0 }, next72: { mid: 0, lo: 0, hi: 0 }, models72: {}, snowingNow: false
+		};
+		const early = bestPerResort([B], { b: s }, settings, `${today}T06:00`, 'soon', { nowMin: 6 * 60 })['b']!;
+		expect(early.goNow).toBeUndefined();
+		expect(makePick({ b: early }, today)!.chips.some((c) => c.startsWith('Leave ') && !c.startsWith('Leave now'))).toBe(true);
+		const late = bestPerResort([B], { b: s }, settings, `${today}T09:00`, 'soon', { nowMin: 9 * 60 + 20 })['b']!;
+		expect(late.goNow?.leave).toBe(9 * 60 + 20);
+		expect(late.goNow!.arrive).toBe(late.goNow!.leave + late.goNow!.minutes);
+		const pick = makePick({ b: late }, today)!;
+		expect(pick.chips.find((c) => c.startsWith('Leave now'))).toMatch(/^Leave now, there \d+:\d\d am$/);
+		expect(pick.driveTip).toBeNull();
+		expect(pick.headline).toMatch(/if you leave now/);
+	});
 	it('totals the snow you would ski over the weekend', () => {
 		const days = [
 			day('2026-12-11', 9),
@@ -277,6 +319,7 @@ describe('holidays', () => {
 	});
 	it('formats local hours', () => {
 		expect(nowLocalHour('America/Denver', new Date('2026-12-02T13:30:00Z'))).toBe('2026-12-02T06:00');
+		expect(nowLocalMinutes('America/Denver', new Date('2026-12-02T13:37:00Z'))).toBe(6 * 60 + 37);
 		expect(addHours('2026-12-31T22:00', 3)).toBe('2027-01-01T01:00');
 	});
 });

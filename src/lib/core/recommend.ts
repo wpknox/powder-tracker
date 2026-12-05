@@ -2,11 +2,11 @@
 // Every pick explains itself, and every score shows its parts.
 import { accessPart, blackoutNote, type Access } from './passes';
 import type { DaySummary, Range, Resort, Settings, Summary } from './types';
-import { dayName, dayType, fmtDrive, relDay, weekendDates, type DayType } from './time';
+import { dayName, dayType, fmtDrive, relDay, weekendDates, weekendDays, type DayType } from './time';
 
 export { weekendDates };
 import { round1 } from './snow';
-import { fmtClock, planDrive, planHome, type DrivePlan, type HomePlan, type PassGust } from './drive';
+import { fmtClock, planDrive, planHome, planNow, type DrivePlan, type HomePlan, type NowPlan, type PassGust } from './drive';
 import { kindLabel, type RoadEvent } from './roads';
 import { medianDepth, skiDay, type ResortConditions, type SkiDay } from './skiday';
 
@@ -30,6 +30,8 @@ export interface DayScore {
 	dayType: DayType;
 	/** When to leave to arrive by the owner's time, with predicted traffic. */
 	drive: DrivePlan;
+	/** Today, once that leave time has passed: leave now and get there at `arrive`. */
+	goNow?: NowPlan;
 	/** The drive home leaving at the owner's usual time (shown, not scored). */
 	home?: HomePlan;
 	/** "Holiday: check your Epic pass…" when a limited pass may not cover this date. */
@@ -222,46 +224,98 @@ export const DATES_FOR: Record<PickWindow, (nowHour: string, days: DaySummary[])
 	weekend: weekendDates
 };
 
-export function bestPerResort(
-	resorts: (Pick<Resort, 'id' | 'name' | 'drive_min' | 'crowd' | 'acres'> & Partial<Pick<Resort, 'route'>>)[],
+type ScoredResort = Pick<Resort, 'id' | 'name' | 'drive_min' | 'crowd' | 'acres'> & Partial<Pick<Resort, 'route'>>;
+type ScoreSettings = Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'> & Partial<Pick<Settings, 'leaveResortAt'>>;
+export interface ScoreExtra {
+	live?: RoadEvent[];
+	conds?: Record<string, ResortConditions>;
+	/** Pass access per resort (passes.ts accessFor); missing = no pass cost. */
+	access?: Record<string, Access | null>;
+	ticketIn?: number;
+	groupName?: (id: number) => string;
+	/** Kenosha Pass gusts by date. */
+	wind?: Record<string, PassGust>;
+	/** Minutes after midnight now: today, past its leave time, gets a "leave now" plan. */
+	nowMin?: number;
+}
+
+/** Each resort's days in `datesFor(days)`, scored (powder, then Ski day). No forecast: no scores. */
+export function scoreDays(
+	resorts: ScoredResort[],
 	summaries: Record<string, Summary | null>,
-	settings: Pick<Settings, 'inchesPerDriveHour' | 'arriveBy'> & Partial<Pick<Settings, 'leaveResortAt'>>,
+	settings: ScoreSettings,
 	nowHour: string,
-	window: PickWindow = 'soon',
-	extra: {
-		live?: RoadEvent[];
-		conds?: Record<string, ResortConditions>;
-		/** Pass access per resort (passes.ts accessFor); missing = no pass cost. */
-		access?: Record<string, Access | null>;
-		ticketIn?: number;
-		groupName?: (id: number) => string;
-		/** Kenosha Pass gusts by date. */
-		wind?: Record<string, PassGust>;
-	} = {}
-): Record<string, DayScore | null> {
-	const out: Record<string, DayScore | null> = {};
+	datesFor: (days: DaySummary[]) => string[],
+	extra: ScoreExtra = {}
+): Record<string, DayScore[]> {
+	const out: Record<string, DayScore[]> = {};
 	const today = nowHour.slice(0, 10);
-	const { live, conds = {}, access = {}, ticketIn = 4, groupName = String, wind = {} } = extra;
+	const { live, conds = {}, access = {}, ticketIn = 4, groupName = String, wind = {}, nowMin } = extra;
 	const med = medianDepth(Object.values(conds));
 	for (const r of resorts) {
 		const s = summaries[r.id];
-		if (!s) {
-			out[r.id] = null;
-			continue;
-		}
-		const dates = DATES_FOR[window](nowHour, s.days);
+		if (!s) continue;
+		const dates = datesFor(s.days);
 		const pass = accessPart(access[r.id], ticketIn, groupName);
-		const scores = s.days
+		out[r.id] = s.days
 			.filter((d) => dates.includes(d.date))
 			.map((d) => {
-				const sc = scoreDay(r, d, settings, d.date === today ? live : undefined, pass, wind[d.date]);
+				const dayLive = d.date === today ? live : undefined;
+				const sc = scoreDay(r, d, settings, dayLive, pass, wind[d.date]);
 				sc.ski = skiDay(sc, { today, days: s.days, cond: conds[r.id], medianDepth: med });
 				sc.passNote = blackoutNote(access[r.id], d.date, groupName) ?? undefined;
+				if (d.date === today && nowMin !== undefined && nowMin > sc.drive.leave) {
+					sc.goNow = planNow(r, r.drive_min, { date: d.date, overnightIn: d.overnight, live: dayLive, passGust: wind[d.date] }, nowMin);
+				}
 				return sc;
 			});
-		out[r.id] = scores.toSorted((a, b) => rankValue(b, window) - rankValue(a, window) || b.rawIn - a.rawIn)[0] ?? null;
 	}
 	return out;
+}
+
+/** The best of a resort's scored days for a window, or null. */
+const topDay = (scores: DayScore[] | undefined, window: PickWindow): DayScore | null =>
+	scores?.toSorted((a, b) => rankValue(b, window) - rankValue(a, window) || b.rawIn - a.rawIn)[0] ?? null;
+
+export function bestPerResort(
+	resorts: ScoredResort[],
+	summaries: Record<string, Summary | null>,
+	settings: ScoreSettings,
+	nowHour: string,
+	window: PickWindow = 'soon',
+	extra: ScoreExtra = {}
+): Record<string, DayScore | null> {
+	const scores = scoreDays(resorts, summaries, settings, nowHour, (days) => DATES_FOR[window](nowHour, days), extra);
+	return Object.fromEntries(resorts.map((r) => [r.id, topDay(scores[r.id], window)]));
+}
+
+/**
+ * The weekend pick over both days (`weekendDates`), and the pick for each weekend day on its own
+ * (`weekendDays`, which keeps a Saturday until noon). Each day is scored once for both.
+ */
+export function weekendPicks(
+	resorts: ScoredResort[],
+	summaries: Record<string, Summary | null>,
+	settings: ScoreSettings,
+	nowHour: string,
+	extra: ScoreExtra = {}
+): { both: Record<string, DayScore | null>; byDay: Record<string, Record<string, DayScore | null>> } {
+	const scores = scoreDays(resorts, summaries, settings, nowHour, (days) => weekendDays(nowHour, days), extra);
+	const both: Record<string, DayScore | null> = {};
+	const byDay: Record<string, Record<string, DayScore | null>> = {};
+	for (const r of resorts) {
+		const s = summaries[r.id];
+		const own = scores[r.id] ?? [];
+		const pair = s ? weekendDates(nowHour, s.days) : [];
+		both[r.id] = topDay(own.filter((x) => pair.includes(x.date)), 'weekend');
+		for (const x of own) {
+			byDay[x.date] ??= {};
+			byDay[x.date][r.id] = x;
+		}
+	}
+	// Every resort appears under every day, null where it has no forecast for it.
+	for (const day of Object.values(byDay)) for (const r of resorts) day[r.id] ??= null;
+	return { both, byDay };
 }
 
 function biggestPenalty(s: DayScore, window: PickWindow = 'soon'): ScorePart | null {
@@ -298,7 +352,7 @@ function headlineFor(top: DayScore, today: string, window: PickWindow): string {
 	if (window === 'weekend' && top.ski && top.score < 25) {
 		return top.rawIn >= 1 ? `${when}: ${top.resortName}, the best of a quiet weekend.` : `${when}: ${top.resortName} is your best bet. No real new snow this weekend.`;
 	}
-	if (top.score >= 25) return `${when}: ${top.resortName} first chair.`;
+	if (top.score >= 25) return top.goNow ? `${when}: ${top.resortName}, if you leave now.` : `${when}: ${top.resortName} first chair.`;
 	if (top.rawIn >= 1) return `Small refresh at best. ${top.resortName} ${when === 'Today' ? 'today' : when} if you're itching.`;
 	return window === 'weekend' ? 'No real snow for the weekend yet. Wax your skis.' : 'No real snow in the next three days. Wax your skis.';
 }
@@ -321,7 +375,10 @@ export function makePick(
 	const chips: string[] = [];
 	if (top.bluebird) chips.push('☀️ Bluebird');
 	if (top.overnight >= 0.5) chips.push(`${Math.round(top.overnight)}″ overnight`);
-	const via = top.drive.route === 'US-285' ? ' via 285' : '';
-	chips.push(crowdChip(top.crowdPct), `Leave ${fmtClock(top.drive.leave)}`, `${fmtDrive(top.drive.minutes)} drive${via}`);
-	return { best: top, runnerUp, whyNot, headline: headlineFor(top, today, window), chips, driveTip: driveTip(top.drive), homeTip: top.home && (top.home.better || top.dayType !== 'midweek') ? homeTip(top.home) : null, passNote: top.passNote ?? null, window };
+	const go = top.goNow;
+	const via = (go ?? top.drive).route === 'US-285' ? ' via 285' : '';
+	if (go) chips.push(crowdChip(top.crowdPct), `Leave now, there ${fmtClock(go.arrive)}`, `${fmtDrive(go.minutes)} drive${via}`);
+	else chips.push(crowdChip(top.crowdPct), `Leave ${fmtClock(top.drive.leave)}`, `${fmtDrive(top.drive.minutes)} drive${via}`);
+	// Leave-earlier and route advice is for the planned departure; it no longer applies once you're going now.
+	return { best: top, runnerUp, whyNot, headline: headlineFor(top, today, window), chips, driveTip: go ? null : driveTip(top.drive), homeTip: top.home && (top.home.better || top.dayType !== 'midweek') ? homeTip(top.home) : null, passNote: top.passNote ?? null, window };
 }

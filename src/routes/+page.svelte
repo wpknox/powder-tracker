@@ -8,7 +8,7 @@
 	import RoadBanner from '#lib/components/RoadBanner.svelte';
 	import DumpBoard from '#lib/components/DumpBoard.svelte';
 	import { makePick, rankValue, type PickWindow } from '#lib/core/recommend.ts';
-	import { parseLocal, shortDate } from '#lib/core/time.ts';
+	import { dayName, parseLocal, shortDate } from '#lib/core/time.ts';
 	import { ago } from '#lib/format.ts';
 
 	let { data } = $props();
@@ -21,7 +21,21 @@
 	let ready = $state(false);
 
 	const today = $derived(data.nowHour.slice(0, 10));
-	const best = $derived(when === 'weekend' ? data.bestWeekend : data.best);
+	// One weekend day on its own (a Sat / Sun chip), or null for the best of the weekend.
+	let wkPick = $state<string | null>(null);
+	// The pick over both can already be Sunday only (Saturday after 10 am): that's the Sunday chip.
+	const wkDay = $derived.by(() => {
+		if (wkPick && data.weekendDays.includes(wkPick)) return wkPick;
+		return data.weekend.length === 1 && data.weekendDays.length > 1 ? data.weekend[0] : null;
+	});
+	const showDayChips = $derived(data.weekendDays.length > 1);
+	const best = $derived.by(() => {
+		if (when !== 'weekend') return data.best;
+		return wkDay ? (data.bestByDay[wkDay] ?? {}) : data.bestWeekend;
+	});
+	const wkSnow = (id: string) => (wkDay ? data.cards[id]?.daySnow[wkDay] : data.cards[id]?.weekendSnow) ?? null;
+	const stakeSpan = $derived(wkDay ? dayName(wkDay) : 'Sat–Sun');
+	const dayChip = (d: string) => (d === today ? `${dayName(d)} · today` : dayName(d));
 	const daysOut = (d: string) => Math.round((parseLocal(d) - parseLocal(today)) / 86400_000);
 	const weekendNote = $derived.by(() => {
 		const w = data.weekend;
@@ -38,7 +52,7 @@
 		if (view === 'pinned') list = list.filter((r) => r.pinned);
 		else if (view.startsWith('g:')) list = list.filter((r) => r.groups.includes(Number(view.slice(2))));
 		const snow = (id: string) =>
-			(when === 'weekend' ? data.cards[id]?.weekendSnow?.mid : data.cards[id]?.summary?.next72.mid) ?? -1;
+			(when === 'weekend' ? wkSnow(id)?.mid : data.cards[id]?.summary?.next72.mid) ?? -1;
 		const score = (id: string) => {
 			const b = best[id];
 			return b ? rankValue(b, when) : -99;
@@ -143,7 +157,19 @@
 			<button class="seg" aria-pressed={when === 'soon'} onclick={() => (when = 'soon')}>Next 3 days</button>
 			<button class="seg" aria-pressed={when === 'weekend'} onclick={() => (when = 'weekend')}>This weekend</button>
 		</div>
-		{#if when === 'weekend' && weekendNote}<p class="when-note">{weekendNote}</p>{/if}
+		{#if when === 'weekend' && showDayChips}
+			<div class="days" role="group" aria-label="Weekend day">
+				{#if data.weekend.length > 1}
+					<button class="chip" aria-pressed={wkDay === null} onclick={() => (wkPick = null)}>Both days</button>
+				{/if}
+				{#each data.weekendDays as d (d)}
+					<button class="chip" aria-pressed={wkDay === d} onclick={() => (wkPick = d)}>{dayChip(d)}</button>
+				{/each}
+			</div>
+		{/if}
+		{#if when === 'weekend' && wkDay}
+			<p class="when-note">{shortDate(wkDay)} only{wkDay === data.weekend[0] && data.weekend.length === 1 && wkPick === null ? ': Saturday is under way, so the pick is for Sunday' : ''}.</p>
+		{:else if when === 'weekend' && weekendNote}<p class="when-note">{weekendNote}</p>{/if}
 	{/if}
 
 	{#if pick && (pick.best.rawIn >= 0.5 || when === 'weekend')}
@@ -178,7 +204,8 @@
 				best={best[r.id] ?? null}
 				showSki={when === 'weekend'}
 				pass={data.cards[r.id]?.pass ?? null}
-				weekend={when === 'weekend' ? (data.cards[r.id]?.weekendSnow ?? null) : null}
+				weekend={when === 'weekend' ? wkSnow(r.id) : null}
+				span={stakeSpan}
 				onpin={owner || data.role === 'friend' ? togglePin : undefined}
 			/>
 		{:else}
@@ -205,7 +232,7 @@
 		<span><i style:background="var(--go)"></i>Go</span>
 		<span><i style:background="var(--gold)"></i>Worth it</span>
 		<span><i style:background="var(--ink)"></i>Skip</span>
-		<span>· Chair = 6 hrs · Stake = {when === 'weekend' ? 'Sat–Sun' : '72 h'}, band = likely range</span>
+		<span>· Chair = 6 hrs · Stake = {when === 'weekend' ? stakeSpan : '72 h'}, band = likely range</span>
 	</div>
 
 	<div class="manage">
@@ -268,6 +295,12 @@
 	.seg[aria-pressed='true'] {
 		background: var(--ink);
 		color: var(--paper);
+	}
+	.days {
+		display: flex;
+		justify-content: center;
+		gap: 6px;
+		margin: -2px 0 8px;
 	}
 	.when-note {
 		margin: -2px 0 8px;

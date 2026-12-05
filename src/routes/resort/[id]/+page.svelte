@@ -11,11 +11,11 @@
 	import { MODEL_LABEL, fmtIn, type HourMode } from '#lib/core/snow.ts';
 	import type { ModelKey } from '#lib/core/types.ts';
 	import { scoreDay, tierFor, TIER_LABEL, candidateDates, driveTip, homeTip } from '#lib/core/recommend.ts';
-	import { fmtClock, parseClock, planDrive, planHome } from '#lib/core/drive.ts';
+	import { fmtClock, parseClock, planDrive, planHome, planNow } from '#lib/core/drive.ts';
 	import { conditionText, kindLabel } from '#lib/core/roads.ts';
 	import { skiDay } from '#lib/core/skiday.ts';
 	import { freshFor, isBluebird, snowLine, windLevel, WIND_TEXT } from '#lib/core/mountain.ts';
-	import { addDays, dayType, fmtDrive, monthDay, relDay, shortDate } from '#lib/core/time.ts';
+	import { addDays, dayType, fmtDrive, monthDay, relDay, shortDate, TODAY_UNTIL_HOUR } from '#lib/core/time.ts';
 	import { ago } from '#lib/format.ts';
 
 	let { data, form } = $props();
@@ -53,15 +53,17 @@
 		const m = Math.min(14 * 60, Math.max(5 * 60, Math.round((arrive + delta) / 15) * 15));
 		arriveOverride = hhmm(m) === data.settings.arriveBy ? null : hhmm(m);
 	}
-	const nowMin = $derived(Number(data.nowHour.slice(11, 13)) * 60);
+	const nowMin = $derived(data.nowMin);
+	// Today stays until noon; once its leave time has passed it says when you'd get there leaving now.
 	const leaveDays = $derived(
 		(s?.days ?? [])
-			.filter((d) => d.date >= today)
+			.filter((d) => d.date > today || (d.date === today && nowMin < TODAY_UNTIL_HOUR * 60))
 			.map((d) => {
 				const c = { date: d.date, overnightIn: d.overnight, live: liveFor(d.date), passGust: data.wind[d.date] };
-				return { d, plan: planDrive(r, r.drive_min, c, arriveBy), home: planHome(r, r.drive_min, c, data.settings.leaveResortAt) };
+				const plan = planDrive(r, r.drive_min, c, arriveBy);
+				const now = d.date === today && plan.leave <= nowMin ? planNow(r, r.drive_min, c, nowMin) : null;
+				return { d, plan, now, home: planHome(r, r.drive_min, c, data.settings.leaveResortAt) };
 			})
-			.filter((x) => x.d.date !== today || x.plan.leave > nowMin)
 			.slice(0, 7)
 	);
 	const todayPlan = $derived(leaveDays.find((x) => x.d.date === today)?.plan ?? null);
@@ -96,6 +98,7 @@
 	const selDrive = $derived(
 		selDay ? planDrive(r, r.drive_min, { date: selDay.date, overnightIn: selDay.overnight, live: liveFor(selDay.date), passGust: data.wind[selDay.date] }, arriveBy) : null
 	);
+	const selNow = $derived(leaveDays.find((x) => x.d.date === selDay?.date)?.now ?? null);
 	const selScore = $derived(selDay ? dayScores.find((x) => x.date === selDay.date) ?? null : null);
 	// Ski day for the selected day, scored even outside the next-3-days window (weekends are further out).
 	const selSki = $derived.by(() => {
@@ -269,7 +272,13 @@
 							{#if data.nws?.days[selDay.date] !== undefined}<span class="sub">NWS: {fmtIn(data.nws.days[selDay.date])}</span>{/if}
 						</div>
 					</div>
-					{#if selDrive}
+					{#if selNow}
+						<div class="getthere">
+							<b>Leave now</b> and you're there by {fmtClock(selNow.arrive)}:
+							{fmtDrive(selNow.minutes)}{selNow.route ? ` via ${selNow.route}` : ''}.
+							{#if selScore?.home}<br /><span class="muted">🏠 {homeTip(selScore.home)}</span>{/if}
+						</div>
+					{:else if selDrive}
 						<div class="getthere">
 							<b>Leave {fmtClock(selDrive.leave)}</b> to arrive by {fmtClock(arrive)}:
 							{fmtDrive(selDrive.minutes)}{selDrive.route ? ` via ${selDrive.route}` : ''}{selDrive.minutes - r.drive_min >= 10 ? ` (usually ${fmtDrive(r.drive_min)})` : ''}.
@@ -329,15 +338,20 @@
 			{/if}
 		</div>
 		<ul class="card leave">
-			{#each leaveDays as { d, plan, home } (d.date)}
+			{#each leaveDays as { d, plan, now, home } (d.date)}
 				{@const wk = dayType(d.date) === 'weekend' || dayType(d.date) === 'holiday'}
 				<li>
 					<button class="leave-row" class:wk aria-pressed={selected === d.date} onclick={() => pickDay(d.date)}>
 						<span class="ld">{relDay(d.date, today, false)} <span class="muted">{monthDay(d.date)}</span></span>
 						<span class="lsnow mono">{d.overnight >= 1 ? `${fmtIn(d.overnight)} new` : ''}</span>
-						<span class="lt"><b class="mono">{fmtClock(plan.leave)}</b><span class="muted">{fmtDrive(plan.minutes)}{plan.route === 'US-285' ? ' · 285' : ''}</span></span>
+						{#if now}
+							<span class="lt"><b class="mono">Now</b><span class="muted">there {fmtClock(now.arrive)} · {fmtDrive(now.minutes)}{now.route === 'US-285' ? ' · 285' : ''}</span></span>
+						{:else}
+							<span class="lt"><b class="mono">{fmtClock(plan.leave)}</b><span class="muted">{fmtDrive(plan.minutes)}{plan.route === 'US-285' ? ' · 285' : ''}</span></span>
+						{/if}
 					</button>
-					{#if plan.early}<span class="lnote">or {fmtClock(plan.early.leave)} → {fmtDrive(plan.early.minutes)}</span>{/if}
+					{#if now}<span class="lnote">Missed {fmtClock(plan.leave)} for {fmtClock(arrive)}</span>
+					{:else if plan.early}<span class="lnote">or {fmtClock(plan.early.leave)} → {fmtDrive(plan.early.minutes)}</span>{/if}
 					{#if plan.gust}<span class="lnote">💨 Kenosha gusts {plan.gust} mph</span>{/if}
 					{#if home.minutes - r.drive_min >= 15}
 						<span class="lnote">Home {fmtClock(home.arrive)} ({fmtDrive(home.minutes)}){home.better ? ` · or leave ${fmtClock(home.better.leave)} → ${fmtDrive(home.better.minutes)}` : ''}</span>

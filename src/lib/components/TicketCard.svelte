@@ -19,7 +19,8 @@
 		onpin,
 		weekend = null,
 		showSki = false,
-		pass = null
+		pass = null,
+		span: spanLabel = 'Sat–Sun'
 	}: {
 		resort: Resort;
 		summary: (Pick<Summary, 'chairs' | 'next72'> & { weekendChairs?: NonNullable<Summary['weekendChairs']> | null }) | null;
@@ -32,6 +33,8 @@
 		showSki?: boolean;
 		/** Owner only: "Epic · 2 left" or "🎟 ticket" when the resort isn't on an unlimited pass. */
 		pass?: string | null;
+		/** What the weekend stake covers: "Sat–Sun", or one day ("Sat"). */
+		span?: string;
 	} = $props();
 	const ski = $derived(showSki ? (best?.ski ?? null) : null);
 
@@ -47,16 +50,18 @@
 		return summary ? 'skip' : 'none';
 	});
 	const st = $derived(STYLE[tier]);
-	const via = (b: DayScore) => (b.drive.route === 'US-285' ? ' via 285' : '');
+	const via = (b: DayScore) => ((b.goNow ?? b.drive).route === 'US-285' ? ' via 285' : '');
+	/** "Leave 6:45 Sat", or once that's passed today, "Leave now, there 10:55". */
+	const leaveText = (b: DayScore) => (b.goNow ? `Leave now, there ${fmtClock(b.goNow.arrive, true)}` : `Leave ${fmtClock(b.drive.leave, true)} ${dayName(b.date).slice(0, 3)}`);
 	const n72 = $derived(weekend ?? summary?.next72 ?? null);
 	// Weekend mode slides the chairlift to Fri–Sun (older summaries without it keep the next 72 h).
 	const wkChairs = $derived(weekend && summary?.weekendChairs?.length ? summary.weekendChairs : null);
-	const span = $derived(weekend ? 'Sat–Sun' : 'in 72 hours');
+	const span = $derived(weekend ? spanLabel : 'in 72 hours');
 	const meta = $derived(
 		[
 			// With a pick day: when to leave for it, and the predicted drive. Otherwise region + normal drive.
-			best ? `Leave ${fmtClock(best.drive.leave, true)} ${dayName(best.date).slice(0, 3)}` : resort.region,
-			best ? fmtDrive(best.drive.minutes) + via(best) : fmtDrive(resort.drive_min),
+			best ? leaveText(best) : resort.region,
+			best ? fmtDrive((best.goNow ?? best.drive).minutes) + via(best) : fmtDrive(resort.drive_min),
 			obs?.new24 && obs.new24 >= 1 ? `+${Math.round(obs.new24)}″ 24 h` : null,
 			best?.bluebird ? '☀️ bluebird' : null,
 			best ? windTag(best.gustMph) : null,
@@ -121,7 +126,7 @@
 			<div class="nums">
 				<span class="total display">{n72 ? fmtIn(n72.mid) : '–'}</span>
 				<span class="range mono">{n72 ? `${Math.round(n72.lo)}–${Math.round(n72.hi)} in` : '72 h'}</span>
-				{#if weekend}<span class="range mono when">Sat–Sun</span>{/if}
+				{#if weekend}<span class="range mono when">{spanLabel}</span>{/if}
 			</div>
 		</div>
 	</div>

@@ -301,15 +301,45 @@ export function planDrive(resort: RouteRef, baseMin: number, c: Conditions, arri
 	const target = parseClock(arriveBy);
 	const found = routesFor(resort);
 	const routes = found.length ? found : PLAIN;
-	const plans = routes.map((r) => planRoute(baseMin, r, target, c));
-	const main = plans[0];
-	const other = plans[1];
-	// A closed road loses outright, whatever the delay estimate says.
-	const closed = (p: typeof main) => p.live?.closed ?? false;
-	let pick = other && other.minutes <= main.minutes + 10 ? other : main;
-	if (other && closed(pick) && !closed(pick === main ? other : main)) pick = pick === main ? other : main;
-	const rest = pick === main ? other : main;
+	const [pick, rest] = chooseRoute(routes.map((r) => planRoute(baseMin, r, target, c)));
 	return { ...pick, alt: rest ? { route: rest.route, leave: rest.leave, minutes: rest.minutes } : null };
+}
+
+/**
+ * Of the main route and the other one: US-285 (the other) when it's within 10 minutes, and a
+ * closed road loses outright, whatever the delay estimate says. Returns [picked, the rest].
+ */
+function chooseRoute<T extends { minutes: number; live: { closed: boolean } | null }>(plans: T[]): [T, T | undefined] {
+	const [main, other] = plans;
+	if (!other) return [main, undefined];
+	const closed = (p: T) => p.live?.closed ?? false;
+	let pick = other.minutes <= main.minutes + 10 ? other : main;
+	let rest = pick === main ? other : main;
+	if (closed(pick) && !closed(rest)) [pick, rest] = [rest, pick];
+	return [pick, rest];
+}
+
+export interface NowPlan {
+	route: string;
+	/** Departure (now), minutes after midnight. */
+	leave: number;
+	minutes: number;
+	arrive: number;
+}
+
+/**
+ * Leaving right now, once the planned leave time has passed: the route to take and when you'd
+ * get there. Same traffic model and route choice as `planDrive`.
+ */
+export function planNow(resort: RouteRef, baseMin: number, c: Conditions, now: number): NowPlan {
+	const found = routesFor(resort);
+	const routes = found.length ? found : PLAIN;
+	const plans = routes.map((route) => {
+		const live = c.live?.length ? liveDelay(route.roads, c.live) : null;
+		return { route: route.name, minutes: driveMinutes(baseMin, route, now, c, live?.minutes ?? 0), live: live && live.issues.length ? live : null };
+	});
+	const [pick] = chooseRoute(plans);
+	return { route: pick.route, leave: now, minutes: pick.minutes, arrive: now + pick.minutes };
 }
 
 // ---- The drive home ------------------------------------------------------

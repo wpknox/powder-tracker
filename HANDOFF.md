@@ -1,12 +1,11 @@
-# Handoff — 2026-12-02 (session 5: review and docs)
+# Handoff — 2026-12-05 (session 6: weekend day chips, leave now)
 
 ## Status
 
-**Live** at https://powder-tracker.misty-cell-863d.workers.dev, version `345d0dfe` (commit `ef1b5b2`, all of
-session 5), deployed by hand at 23:34 UTC after `npm run ci`, at the owner's request. Pushed to `origin/main`;
-the working tree is clean. Remote D1 has every migration through **0007** (`friends`); session 5 added none.
+**Live** at https://powder-tracker.misty-cell-863d.workers.dev, version `859864fc` (session 6, deployed by the
+owner 2026-12-05 after `npm run ci`). Remote D1 has every migration through **0007** (`friends`); session 6 added none.
 Both crons are deployed: `*/5` (forecast ingest) and `2-59/5` (roads).
-`npm run ci`: 0 type errors, lint clean, 105 tests, build OK.
+`npm run ci`: 0 type errors, lint clean, 110 tests, build OK.
 
 Verified after the deploy: strangers get redirected to `/login` (`/api/refresh` → 401), and both crons wrote
 to D1 after 23:34 (forecast at 23:40; COtrip chain law and road reports at 23:37 and 23:42).
@@ -14,6 +13,24 @@ The local dev D1 (`.wrangler`) now also has migrations 0005–0007; `/help` and 
 390×844 on a local build run with an empty passcode (`--var APP_PASSCODE:`).
 
 ## Next session
+
+0. **Owner's pick for session 7 (2026-12-05): which other resorts to add, maybe just to track snow.** Today there
+   are 10 seeded resorts, all Colorado, all scored as drives from home (Eldora 60 min … Steamboat 190 min).
+   Talk it through with the owner before building:
+   - Which ones? Colorado candidates not seeded: Beaver Creek, Aspen Snowmass (4 mountains), Crested Butte,
+     Telluride, Wolf Creek, Monarch, Ski Cooper, Purgatory, Silverton, Powderhorn, Echo Mountain. Out of state
+     (trip or bragging-rights tracking): Alta/Snowbird, Jackson Hole, Big Sky, Taos, Mammoth, etc. Their passes (Ikon/Epic) matter for picks.
+   - A **"watch only" resort** (no drive): shows snow, Dump board and alerts, but is never a pick and has no leave
+     times or road issues. Likely a column (e.g. `track_only`) in a new migration, honored by `bestPerResort` /
+     `weekendPicks`, cards (no "Leave …"), the resort page (no When to leave), road alerts and Organize.
+     Or: far resorts stay scored but are a trip, not a day (fly/drive the night before).
+   - Out of state works for the forecast (Open-Meteo, NWS grids are national; `tz` is per resort), SNOTEL
+     station ids carry the state (`"xxx:UT:SNTL"`), COtrip roads are Colorado only, and `drive.ts` routes are
+     Colorado only (a plain drive falls back to `PLAIN`).
+   - **CPU budget:** ingest does a third of the resorts per 5-min slot on a 10 ms limit. Doubling the list
+     means checking `wrangler tail` for `exceeded CPU`, and maybe a fourth batch.
+   - Seeded via a migration like `0002_seed.sql` (lat/lon, base/summit/forecast ft, SNOTEL, report/cam URLs),
+     or let the owner add them on Organize (custom resorts already exist).
 
 1. **Walk the owner through setup** (they asked for help with both): the Cloudflare GitHub app link so a push
    deploys again (steps just below), then the Strava API app (README → Strava sync) so the new paging gets a real
@@ -30,6 +47,18 @@ The local dev D1 (`.wrangler`) now also has migrations 0005–0007; `/help` and 
 5. Optional lint: with every SonarJS rule on, the leftovers are style rules outside the Sonar way profile
    (complexity a little over 10 in `days/+page.server.ts` load (20), `resort/[id]` load (18), `manage` update
    (14)). Splitting those would be the next tidy-up if the owner wants one.
+
+## Session 6 (2026-12-05): owner feedback from a real Saturday
+
+Owner: the app works well; two gaps. Deployed by the owner on 2026-12-05 as version `859864fc` (no migration); strangers still get `/login`, `/api/refresh` → 401.
+- **Weekend Sat / Sun chips** (Forecast → This weekend): *Both days · Sat · Sun*. `weekendPicks()` in
+  `recommend.ts` scores each weekend day once and returns the pick over both plus one per day; cards' stakes show
+  that day's snow (`daySnow`). `weekendDays()` in `time.ts` keeps Saturday as a chip until noon
+  (`TODAY_UNTIL_HOUR`), even after the 10 am rule drops it from the pick over both.
+- **Today's leave time**: the resort page's When to leave keeps today until noon; past the planned time it shows
+  "Now · there 11:24 am" (`planNow()` in `drive.ts`, same route choice as `planDrive` via `chooseRoute`).
+  Picks and cards for today say "Leave now, there …" (`DayScore.goNow`, set when `extra.nowMin` is passed).
+- Not done: a late arrival doesn't lower today's score, so at 9:30 the Saturday pick can still be a 3 h drive.
 
 ## Session 5 (2026-12-02): code review, bug fixes, docs
 
